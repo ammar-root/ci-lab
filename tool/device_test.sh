@@ -84,6 +84,27 @@ if [ -n "$ACT" ]; then
   sleep 5
 fi
 
+# gesture probe 2: keys work, taps did not; find what opens the drawer
+adb shell wm size >> "$OUT/probe2.txt" 2>&1
+adb shell wm density >> "$OUT/probe2.txt" 2>&1
+adb shell input keyevent 20; adb shell input keyevent 66; sleep 5; shot g1_after_continue
+dump g1; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g1.xml" 2>/dev/null | sort -u > "$OUT/g1_labels.txt"
+adb shell input keyevent 4; sleep 4; shot g2_after_back
+dump g2; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g2.xml" 2>/dev/null | sort -u > "$OUT/g2_labels.txt"
+if grep -q "What's your level" "$OUT/g2.xml" 2>/dev/null; then
+  adb shell input keyevent 66; sleep 4; shot g3_after_enter
+  dump g3; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g3.xml" 2>/dev/null | sort -u > "$OUT/g3_labels.txt"
+fi
+adb shell input keyevent 82; sleep 4; shot g4_after_menu_key
+dump g4; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g4.xml" 2>/dev/null | sort -u > "$OUT/g4_labels.txt"
+adb shell input tap 60 1380; sleep 4; shot g5_tap_hamburger
+dump g5; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g5.xml" 2>/dev/null | sort -u > "$OUT/g5_labels.txt"
+adb shell input tap 40 920; sleep 4; shot g6_tap_scaled
+dump g6; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g6.xml" 2>/dev/null | sort -u > "$OUT/g6_labels.txt"
+adb shell input swipe 2 1200 900 1200 500; sleep 5; shot g7_swipe
+dump g7; grep -oE '(text|content-desc)="[^"]+"' "$OUT/g7.xml" 2>/dev/null | sort -u > "$OUT/g7_labels.txt"
+cat "$OUT/probe2.txt" "$OUT/g1_labels.txt" "$OUT/g4_labels.txt" "$OUT/g5_labels.txt" "$OUT/g7_labels.txt"
+
 # input probe: does anything we send reach the app at all?
 echo "=== focus ===" >> "$OUT/probe.txt"
 adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" >> "$OUT/probe.txt" 2>&1
