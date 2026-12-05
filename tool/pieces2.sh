@@ -15,7 +15,7 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 uidump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/$1.xml" 2>&1; }
 texts() { uidump "$1"; python3 - "$OUT/$1.xml" > "$OUT/$1_texts.txt" <<'PY'
 import re,sys
-x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read().replace('&amp;','&').replace('&lt;','<').replace('&gt;','>').replace('&quot;','"')
 for m in re.finditer(r' text="([^"]+)"[^>]*bounds="(\[[0-9,\]\[]*\])"',x):
     print(m.group(1)[:60],'|',m.group(2))
 PY
@@ -25,7 +25,7 @@ tap_re() {
   local xy
   xy=$(python3 - "$OUT/tap_tmp.xml" "$1" <<'PY'
 import re,sys
-x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read().replace('&amp;','&').replace('&lt;','<').replace('&gt;','>').replace('&quot;','"')
 pat=sys.argv[2]
 for m in re.finditer(r'<node[^>]*>',x):
     t=m.group(0)
@@ -74,7 +74,7 @@ for attempt in 1 2 3; do
 done
 sleep 4; texts p2
 grep -q "الإعدادات\|Settings" "$OUT/p2_texts.txt" || fail "settings screen did not open"
-tap_re "الرقعة والقطع|Board & pieces" || { for i in 1 2 3; do adb shell input swipe 540 700 540 2000 300; sleep 2; done; tap_re "الرقعة والقطع|Board & pieces" || fail "could not open Board & pieces"; }
+tap_re "الرقعة والقطع|Board & pieces|Board &amp; pieces" || { for i in 1 2 3; do adb shell input swipe 540 700 540 2000 300; sleep 2; done; tap_re "الرقعة والقطع|Board & pieces|Board &amp; pieces" || fail "could not open Board & pieces"; }
 sleep 4
 for i in 1 2 3 4 5; do adb shell input swipe 540 700 540 2000 300; sleep 2; done
 texts p3
