@@ -84,6 +84,24 @@ if [ -n "$ACT" ]; then
   sleep 5
 fi
 
+# input probe: does anything we send reach the app at all?
+echo "=== focus ===" >> "$OUT/probe.txt"
+adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" >> "$OUT/probe.txt" 2>&1
+dump probe_before
+cp -f "$OUT/probe_before.xml" "$OUT/ui_tmp.xml" 2>/dev/null
+tap_text "(?i)^(continue)$" > "$OUT/probe_coords.txt" 2>&1
+cat "$OUT/probe_coords.txt"
+read -r PX PY < "$OUT/probe_coords.txt" || true
+if [ -n "$PX" ]; then
+  adb shell input tap "$PX" "$PY"; sleep 4; shot probe_after_tap
+  adb shell input swipe "$PX" "$PY" "$PX" "$PY" 150; sleep 4; shot probe_after_taphold
+fi
+adb shell input keyevent 4; sleep 4; shot probe_after_back
+adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity" >> "$OUT/probe.txt" 2>&1
+adb shell input keyevent 20; adb shell input keyevent 66; sleep 4; shot probe_after_dpad
+adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity" >> "$OUT/probe.txt" 2>&1
+cat "$OUT/probe.txt"
+
 # first-run screens: tap through anything that blocks the app
 for i in 1 2 3 4 5 6; do
   dump ui_onboard
