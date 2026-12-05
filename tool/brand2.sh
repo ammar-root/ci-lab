@@ -51,7 +51,7 @@ tap_id() {
   uidump "id_$2"
   local b
   b=$(grep -o "resource-id=\"$PKG:id/$1\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" "$OUT/id_$2.xml" | grep -o 'bounds="[^"]*"' | head -1 | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/')
-  if [ -n "$b" ]; then set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); echo "tapped id $1"; return 0; fi
+  if [ -n "$b" ]; then local id="$1"; set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); echo "tapped id $id"; return 0; fi
   echo "no id $1"; return 1
 }
 expect_text() { if grep -qF "$2" "$OUT/$1_texts.txt"; then echo "ok: $2 in $1"; else fail "$2 missing from $1"; fi; }
@@ -92,11 +92,16 @@ sleep 3; shot b3_drawer_ar; texts b3
 expect_text b3 "ammar.chess"
 expect_text b3 "الأونلاين"
 expect_text b3 "اللايف تشيس"
-adb shell input keyevent 4; sleep 2
 
 # 4. piece-set list: Settings > Board & pieces > Board Themes dialog
-tap_id nav_settings b4; sleep 4; shot b4_settings; texts b4
-tap_re "الرقعة والقطع|Board & pieces" || fail "could not open Board & pieces"
+# the drawer is still open here: nav_settings is a drawer row, so it is tapped as it is
+if ! tap_id nav_settings b4; then
+  adb shell input keyevent 4; sleep 2
+  tap_id btnOpenLeftMenu b4b; sleep 3
+  tap_id nav_settings b4c || fail "could not reach Settings from the drawer"
+fi
+sleep 4; shot b4_settings; texts b4
+tap_re "الرقعة والقطع|Board & pieces" || { for i in 1 2 3; do adb shell input swipe 540 700 540 2000 300; sleep 2; done; texts b4top; tap_re "الرقعة والقطع|Board & pieces" || fail "could not open Board & pieces"; }
 sleep 4; shot b5_pieces; texts b5
 # the page opens scrolled; go to the very top where the Board Themes row lives
 for i in 1 2 3 4 5; do adb shell input swipe 540 700 540 2000 300; sleep 2; done
