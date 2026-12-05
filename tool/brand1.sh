@@ -57,7 +57,7 @@ tap_id btnOpenLeftMenu b3 || { adb shell input keyevent 4; sleep 2; tap_id btnOp
 sleep 3; shot b3_drawer_ar; texts b3
 # piece set list: Settings -> the piece row
 tap_id nav_settings b4; sleep 4; shot b4_settings; texts b4
-B=$(grep -iE 'piece|choose piece|طقم' "$OUT/b4_texts.txt" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | sed 's/\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]/\1 \2 \3 \4/')
+B=$(grep -iE 'الرقعة والقطع|Board and pieces|piece' "$OUT/b4_texts.txt" | head -1 | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | sed 's/\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]/\1 \2 \3 \4/')
 echo "piece row bounds: $B"
 if [ -n "$B" ]; then set -- $B; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 4; shot b5_pieces; texts b5; fi
 for i in 1 2 3 4 5 6; do
@@ -71,6 +71,7 @@ if [ -n "$C" ]; then set -- $C; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2
 adb shell input keyevent 4; sleep 2
 adb shell dumpsys activity activities | grep -E "topResumedActivity" > "$OUT/resumed.txt" 2>&1
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
+if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED - run is invalid"; grep -m3 'FATAL EXCEPTION\|Caused by' "$OUT/crash_final.txt"; exit 1; fi
 adb logcat -d > "$OUT/logcat_all.txt" 2>&1
 grep -E "ChessisDrawer|ChessisOnline" "$OUT/logcat_all.txt" > "$OUT/our_logs.txt" 2>&1
 grep -nE "FATAL EXCEPTION" "$OUT/logcat_all.txt" | head -5 > "$OUT/fatal.txt" 2>&1
