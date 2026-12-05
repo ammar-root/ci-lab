@@ -37,7 +37,7 @@ best = None
 for m in re.finditer(r'<node[^>]*>', xml):
     tag = m.group(0)
     t = re.search(r'text="([^"]*)"', tag); d = re.search(r'content-desc="([^"]*)"', tag)
-    label = (t.group(1) if t else '') + ' ' + (d.group(1) if d else '')
+    label = ((t.group(1) if t else '') + ' ' + (d.group(1) if d else '')).strip()
     if re.search(pat, label):
         b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
         if b:
@@ -77,7 +77,7 @@ fi
 for i in 1 2 3 4 5 6; do
   dump ui_onboard
   cp -f "$OUT/ui_onboard.xml" "$OUT/ui_tmp.xml" 2>/dev/null
-  tap_text "(?i)^(continue|next|start|get started|got it|ok|done|skip|allow|while using the app)$" > "$OUT/tap_onboard_$i.txt" 2>&1
+  tap_text "(?i)^(continue|next|start|get started|got it|ok|done|skip|allow|while using the app|start playing|let.s go)$" > "$OUT/tap_onboard_$i.txt" 2>&1
   if grep -q NOMATCH "$OUT/tap_onboard_$i.txt"; then break; fi
   read -r OX OY < "$OUT/tap_onboard_$i.txt" || true
   cat "$OUT/tap_onboard_$i.txt"
@@ -89,7 +89,8 @@ sleep 2; shot 03a_after_onboarding
 # open the drawer: the app's own navigation button first, an edge swipe as fallback
 dump ui_home
 cp -f "$OUT/ui_home.xml" "$OUT/ui_tmp.xml" 2>/dev/null
-tap_text "(?i)navigation drawer|open navigation|drawer|hamburger|open menu" > "$OUT/tap_drawer.txt" 2>&1
+grep -oE '(text|content-desc)="[^"]+"' "$OUT/ui_home.xml" 2>/dev/null | sort -u > "$OUT/ui_home_labels.txt"
+tap_text "(?i)drawer|navigation|hamburger|open menu|menu" > "$OUT/tap_drawer.txt" 2>&1
 cat "$OUT/tap_drawer.txt"
 read -r DX DY < "$OUT/tap_drawer.txt" || true
 if [ -n "$DX" ]; then
