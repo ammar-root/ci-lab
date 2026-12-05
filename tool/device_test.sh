@@ -58,6 +58,14 @@ cat "$OUT/pkg_info.txt"
 adb logcat -c
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch.log" 2>&1
 sleep 25; shot 01_app_home
+# first run does an engine setup on the main thread; input is ignored until it finishes
+for w in $(seq 1 12); do
+  dump ui_wait
+  grep -qi "updating to the strongest" "$OUT/ui_wait.xml" 2>/dev/null || break
+  echo "engine setup still running, wait $w" >> "$OUT/wait.txt"
+  sleep 15
+done
+sleep 5; shot 01b_after_engine_setup
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed_home.txt" 2>&1
 cat "$OUT/resumed_home.txt"
 adb shell ps -A | grep -i "${PKG%%.*}" > "$OUT/ps.txt" 2>&1
