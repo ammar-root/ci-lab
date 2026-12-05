@@ -1,5 +1,5 @@
 #!/bin/bash
-# API 33 (Android 13) crash hunt: launch the account screen, press Sign in, return from the browser.
+# API 34 (Android 14) crash hunt: launch the account screen, press Sign in, return from the browser.
 set -x
 OUT="$PWD/out"; mkdir -p "$OUT"
 PKG=${APP_PACKAGE:?}; ACT=${APP_COMPONENT:?}; APK=priv/${APK_PATH:?}
@@ -20,6 +20,7 @@ adb logcat -b crash -c
 # 1. the account screen on its own
 adb shell am start -n "$ACT" > "$OUT/s1.log" 2>&1; sleep 12; shot c1_screen
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed1.txt" 2>&1
+adb shell ps -A | grep chessis > "$OUT/ps1.txt" 2>&1
 dump_crash 1
 adb logcat -d > "$OUT/log1_full.txt" 2>&1
 # 2. find the Sign in button and tap it, then try the keyboard as a fallback
@@ -36,6 +37,7 @@ fi
 adb shell input keyevent 61; sleep 1; shot c3_focus
 adb shell input keyevent 66; sleep 10; shot c4_after_enter
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed3_enter.txt" 2>&1
+adb shell ps -A | grep chessis > "$OUT/ps3.txt" 2>&1
 dump_crash 3
 adb logcat -d > "$OUT/log2_full.txt" 2>&1
 grep -iE "background activity|BackgroundActivity|blocked|abort" "$OUT/log2_full.txt" | grep -i chessis | head -20 > "$OUT/bgstart.txt" 2>&1
@@ -43,6 +45,9 @@ grep -iE "background activity|BackgroundActivity|blocked|abort" "$OUT/log2_full.
 adb shell am start -n "$ACT" > /dev/null 2>&1; sleep 3
 adb shell am start -a android.intent.action.VIEW -d "com.chessimprovement.chessis.online://oauth?code=testcode&state=teststate" "$PKG" > "$OUT/s3.log" 2>&1; sleep 10; shot c5_after_redirect
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed4_redirect.txt" 2>&1
+adb shell ps -A | grep chessis > "$OUT/ps4.txt" 2>&1
+adb shell dumpsys activity processes "$PKG" > "$OUT/processes4.txt" 2>&1
+adb shell dumpsys activity activities | grep -E "chessis|Task\{" > "$OUT/tasks4.txt" 2>&1
 dump_crash 4
 adb logcat -d > "$OUT/log3_full.txt" 2>&1
 # 4. the app's own screen afterwards, to see whether the process survived
@@ -51,5 +56,9 @@ adb shell dumpsys activity providers "$PKG" > "$OUT/providers.txt" 2>&1
 adb shell ps -A | grep chessis > "$OUT/ps.txt" 2>&1
 dump_crash 5
 adb logcat -d -b all > "$OUT/logcat_all.txt" 2>&1
+adb logcat -d -b events 2>/dev/null | grep -E "am_crash|am_anr|am_proc_died|am_kill|am_proc_start" | grep -i chessis > "$OUT/events_chessis.txt" 2>&1
+adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
+grep -nE "ChessisOnline|ChessisDrawer" "$OUT/logcat_all.txt" | head -60 > "$OUT/our_logs.txt" 2>&1
 grep -nE "FATAL EXCEPTION|AndroidRuntime|Process: |Caused by|at com.chessimprovement" "$OUT/logcat_all.txt" | head -100 > "$OUT/fatal.txt"
+cat "$OUT/events_chessis.txt"; echo "--- our logs ---"; cat "$OUT/our_logs.txt"
 cat "$OUT/fatal.txt"
