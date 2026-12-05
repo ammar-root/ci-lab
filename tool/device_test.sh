@@ -1,0 +1,99 @@
+#!/bin/bash
+# Boots the app under test on the already-running emulator and photographs what is on screen.
+# Everything identifying the app comes from the environment, so this file stays generic.
+set -x
+OUT="$PWD/out"; mkdir -p "$OUT"
+PKG=${APP_PACKAGE:?}
+ACT=${APP_COMPONENT:-}
+APK=${APK:-priv/${APK_PATH:-app.apk}}
+LBL_SETTINGS=${LBL_SETTINGS:-الإعدادات}
+LBL_ADD=${LBL_ADD:-إضافة حساب}
+
+{ uname -a; nproc; free -g; ls -l /dev/kvm; adb devices; } > "$OUT/host.txt" 2>&1
+cat "$OUT/host.txt"
+sha256sum "$APK" > "$OUT/apk_sha256.txt" 2>&1; ls -l "$APK" >> "$OUT/apk_sha256.txt" 2>&1
+cat "$OUT/apk_sha256.txt"
+adb shell getprop ro.product.cpu.abi > "$OUT/abi.txt" 2>&1
+adb shell getprop ro.build.version.release >> "$OUT/abi.txt" 2>&1
+adb shell getprop ro.build.version.sdk >> "$OUT/abi.txt" 2>&1
+adb shell 'ls -l /system/lib64/libndk_translation.so /system/lib64/arm64 2>&1' > "$OUT/translation.txt" 2>&1
+cat "$OUT/abi.txt" "$OUT/translation.txt"
+
+timeout 120 adb wait-for-device
+for i in $(seq 1 30); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+  sleep 5
+done
+echo "boot_completed=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" > "$OUT/boot.txt"
+
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1; }
+tap_text() {
+  python3 - "$OUT/ui_tmp.xml" "$1" <<'PY'
+import re, sys
+path, pat = sys.argv[1], sys.argv[2]
+xml = open(path, encoding='utf-8', errors='ignore').read()
+best = None
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    t = re.search(r'text="([^"]*)"', tag); d = re.search(r'content-desc="([^"]*)"', tag)
+    label = (t.group(1) if t else '') + ' ' + (d.group(1) if d else '')
+    if re.search(pat, label):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+        if b:
+            x1, y1, x2, y2 = map(int, b.groups()); best = ((x1+x2)//2, (y1+y2)//2); break
+if best is None:
+    print('NOMATCH'); sys.exit(3)
+print('%d %d' % best)
+PY
+}
+
+adb uninstall "$PKG" >/dev/null 2>&1
+timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1; echo "install_exit=$?" >> "$OUT/install.log"
+cat "$OUT/install.log"
+adb shell pm path "$PKG" > "$OUT/pm_path.txt" 2>&1
+adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode|primaryCpuAbi" > "$OUT/pkg_info.txt" 2>&1
+cat "$OUT/pkg_info.txt"
+
+adb logcat -c
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch.log" 2>&1
+sleep 25; shot 01_app_home
+adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed_home.txt" 2>&1
+cat "$OUT/resumed_home.txt"
+adb shell ps -A | grep -i "${PKG%%.*}" > "$OUT/ps.txt" 2>&1
+adb logcat -d -b crash > "$OUT/crash_home.txt" 2>&1
+
+if [ -n "$ACT" ]; then
+  adb shell am start -n "$ACT" > "$OUT/start_online.log" 2>&1
+  sleep 15; shot 02_online_screen
+  adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed_online.txt" 2>&1
+  cat "$OUT/resumed_online.txt"
+  adb logcat -d -b crash > "$OUT/crash_online.txt" 2>&1
+  adb shell input keyevent 4 >/dev/null 2>&1
+  sleep 5
+fi
+
+adb shell input swipe 2 1200 900 1200 300 >/dev/null 2>&1
+sleep 6; shot 03_drawer
+dump ui_drawer
+cp -f "$OUT/ui_drawer.xml" "$OUT/ui_tmp.xml" 2>/dev/null
+tap_text "$LBL_SETTINGS" > "$OUT/tap_settings.txt" 2>&1
+cat "$OUT/tap_settings.txt"
+read -r X Y < "$OUT/tap_settings.txt" || true
+if [ -n "$X" ]; then adb shell input tap "$X" "$Y"; fi
+sleep 10; shot 04_settings_top
+dump ui_settings
+for i in 1 2 3 4 5 6 7 8; do adb shell input swipe 540 1900 540 500 250 >/dev/null 2>&1; sleep 2; done
+sleep 3; shot 05_settings_bottom
+dump ui_settings_bottom
+cp -f "$OUT/ui_settings_bottom.xml" "$OUT/ui_tmp.xml" 2>/dev/null
+tap_text "$LBL_ADD" > "$OUT/tap_add_account.txt" 2>&1
+cat "$OUT/tap_add_account.txt"
+read -r X2 Y2 < "$OUT/tap_add_account.txt" || true
+if [ -n "$X2" ]; then adb shell input tap "$X2" "$Y2"; fi
+sleep 15; shot 06_after_add_account
+adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed_after_tap.txt" 2>&1
+cat "$OUT/resumed_after_tap.txt"
+adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
+adb logcat -d | grep -iE "AndroidRuntime|ndk_translation|FATAL" | tail -200 > "$OUT/logcat_tail.txt" 2>&1
+ls -l "$OUT"
