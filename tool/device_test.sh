@@ -59,12 +59,15 @@ adb logcat -c
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch.log" 2>&1
 sleep 25; shot 01_app_home
 # first run does an engine setup on the main thread; input is ignored until it finishes
-for w in $(seq 1 12); do
+for w in $(seq 1 20); do
   dump ui_wait
-  grep -qi "updating to the strongest" "$OUT/ui_wait.xml" 2>/dev/null || break
-  echo "engine setup still running, wait $w" >> "$OUT/wait.txt"
+  if ! grep -q "Pick your board style" "$OUT/ui_wait.xml" 2>/dev/null; then
+    echo "first-run panel gone after wait $w" >> "$OUT/wait.txt"; break
+  fi
+  echo "first-run panel still up, wait $w" >> "$OUT/wait.txt"
   sleep 15
 done
+cat "$OUT/wait.txt" 2>/dev/null
 sleep 5; shot 01b_after_engine_setup
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed_home.txt" 2>&1
 cat "$OUT/resumed_home.txt"
@@ -116,7 +119,12 @@ read -r DX DY < "$OUT/tap_drawer.txt" || true
 if [ -n "$DX" ]; then
   adb shell input tap "$DX" "$DY"
 else
-  adb shell input swipe 1 1200 800 1200 400 >/dev/null 2>&1
+  adb shell input tap 60 150
+  sleep 3
+  dump ui_after_topleft
+  if ! grep -qE 'text="(Settings|الإعدادات|Play|العب)' "$OUT/ui_after_topleft.xml" 2>/dev/null; then
+    adb shell input swipe 1 1200 800 1200 500 >/dev/null 2>&1
+  fi
 fi
 sleep 6; shot 03_drawer
 dump ui_drawer
