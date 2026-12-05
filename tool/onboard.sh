@@ -31,7 +31,16 @@ done
 uidump onboarded
 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" > "$OUT/resumed_onboarded.txt" 2>&1
 # 2. open the drawer and look for our rows
-adb shell input swipe 2 1200 700 1200 300; sleep 3; shot d1_drawer
+adb shell input keyevent 4; sleep 3
+adb shell input swipe 2 1200 700 1200 300; sleep 4; shot d1_drawer
+uidump drawer1
+grep -c 'الأونلاين' "$OUT/drawer1.xml" > "$OUT/drawer1_arabic.txt" 2>&1
+adb logcat -d | grep -E "ChessisDrawer" > "$OUT/drawer_logs1.txt" 2>&1
+adb shell input keyevent 4; sleep 2
+adb shell input swipe 2 1200 700 1200 300; sleep 4; shot d2_drawer_reopen
+uidump drawer2
+grep -c 'الأونلاين' "$OUT/drawer2.xml" > "$OUT/drawer2_arabic.txt" 2>&1
+adb logcat -d | grep -E "ChessisDrawer" > "$OUT/drawer_logs2.txt" 2>&1
 uidump drawer
 grep -o 'text="[^"]*"' "$OUT/drawer.xml" | head -60 > "$OUT/drawer_texts.txt" 2>&1
 grep -c 'الأونلاين' "$OUT/drawer.xml" > "$OUT/drawer_arabic.txt" 2>&1
