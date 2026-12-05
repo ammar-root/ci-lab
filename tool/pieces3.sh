@@ -78,17 +78,17 @@ open_dialog() {
   for i in 1 2 3 4 5; do adb shell input swipe 540 700 540 2000 300; sleep 2; done
   texts "${tag}_board_page"
   tap_re "سمات الرقعة|Board Themes" || { fail "$tag: Board Themes row not found"; return 1; }
-  sleep 4
+  sleep 4; shot "${tag}_dialog"; texts "${tag}_dialog"
   return 0
 }
 # walk the piece row to a Lichess set and pick it, then a board colour, then close
 pick_set() {
   local tag="$1" found=""
   shot "${tag}_dialog"; texts "${tag}_dialog"
-  for i in $(seq 1 14); do
+  for i in $(seq 1 18); do
     found=$(grep -oiE 'celtic|anarcandy|staunty|spatial|rhosgfx|maestro|tatiana' "$OUT/${tag}_dialog_texts.txt" | head -1)
     [ -n "$found" ] && break
-    adb shell input swipe 950 1885 200 1885 300; sleep 2
+    adb shell input swipe 200 1885 950 1885 300; sleep 2
     shot "${tag}_scroll$i"; texts "${tag}_scroll$i"
     cp "$OUT/${tag}_scroll${i}_texts.txt" "$OUT/${tag}_dialog_texts.txt"
   done
