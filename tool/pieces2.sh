@@ -64,9 +64,16 @@ adb shell am force-stop "$PKG"; sleep 3
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >> "$OUT/start.log" 2>&1; sleep 18
 
 # Settings, with the drawer open, then Board & pieces, then the Board Themes dialog
-tap_id btnOpenLeftMenu p1; sleep 3
-if ! tap_id nav_settings p2; then fail "could not tap the Settings row"; fi
+# open the drawer and wait for the rows: the nav view appears a second or two after resume,
+# and uiautomator dump costs about two seconds, so dump before tapping instead of guessing
+for attempt in 1 2 3; do
+  tap_id btnOpenLeftMenu "p1_$attempt"; sleep 3; texts "p1_$attempt"
+  if tap_id nav_settings "p2_$attempt"; then break; fi
+  adb shell input keyevent 4; sleep 2
+  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 8
+done
 sleep 4; texts p2
+grep -q "الإعدادات\|Settings" "$OUT/p2_texts.txt" || fail "settings screen did not open"
 tap_re "الرقعة والقطع|Board & pieces" || { for i in 1 2 3; do adb shell input swipe 540 700 540 2000 300; sleep 2; done; tap_re "الرقعة والقطع|Board & pieces" || fail "could not open Board & pieces"; }
 sleep 4
 for i in 1 2 3 4 5; do adb shell input swipe 540 700 540 2000 300; sleep 2; done
