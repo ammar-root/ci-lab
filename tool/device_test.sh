@@ -77,12 +77,24 @@ fi
 for i in 1 2 3 4 5 6; do
   dump ui_onboard
   cp -f "$OUT/ui_onboard.xml" "$OUT/ui_tmp.xml" 2>/dev/null
-  tap_text "(?i)^(continue|next|start|get started|got it|ok|done|skip|allow|while using the app|start playing|let.s go)$" > "$OUT/tap_onboard_$i.txt" 2>&1
-  if grep -q NOMATCH "$OUT/tap_onboard_$i.txt"; then break; fi
-  read -r OX OY < "$OUT/tap_onboard_$i.txt" || true
-  cat "$OUT/tap_onboard_$i.txt"
-  adb shell input tap "$OX" "$OY"
-  sleep 4
+  grep -oE '(text|content-desc)="[^"]+"' "$OUT/ui_onboard.xml" 2>/dev/null | sort -u > "$OUT/ui_onboard_${i}_labels.txt"
+  # 1) the panel's own close button, 2) any continue/ok button, 3) the back key
+  tap_text "(?i)^(close|×|x)$" > "$OUT/tap_onboard_${i}_close.txt" 2>&1
+  if ! grep -q NOMATCH "$OUT/tap_onboard_${i}_close.txt"; then
+    read -r OX OY < "$OUT/tap_onboard_${i}_close.txt" || true
+    cat "$OUT/tap_onboard_${i}_close.txt"; adb shell input tap "$OX" "$OY"; sleep 4
+  else
+    tap_text "(?i)^(continue|next|start|get started|got it|ok|done|skip|allow|while using the app|start playing|let.s go)$" > "$OUT/tap_onboard_$i.txt" 2>&1
+    if ! grep -q NOMATCH "$OUT/tap_onboard_$i.txt"; then
+      read -r OX OY < "$OUT/tap_onboard_$i.txt" || true
+      cat "$OUT/tap_onboard_$i.txt"; adb shell input tap "$OX" "$OY"; sleep 4
+    else
+      adb shell input keyevent 4; sleep 3
+    fi
+  fi
+  dump ui_probe
+  cp -f "$OUT/ui_probe.xml" "$OUT/ui_tmp.xml" 2>/dev/null
+  grep -q "Pick your board style" "$OUT/ui_probe.xml" 2>/dev/null || break
 done
 sleep 2; shot 03a_after_onboarding
 
