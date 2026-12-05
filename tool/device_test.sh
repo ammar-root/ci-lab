@@ -6,8 +6,8 @@ OUT="$PWD/out"; mkdir -p "$OUT"
 PKG=${APP_PACKAGE:?}
 ACT=${APP_COMPONENT:-}
 APK=${APK:-priv/${APK_PATH:-app.apk}}
-LBL_SETTINGS=${LBL_SETTINGS:-الإعدادات}
-LBL_ADD=${LBL_ADD:-إضافة حساب}
+LBL_SETTINGS=${LBL_SETTINGS:-الإعدادات|Settings}
+LBL_ADD=${LBL_ADD:-إضافة حساب|Add account}
 
 { uname -a; nproc; free -g; ls -l /dev/kvm; adb devices; } > "$OUT/host.txt" 2>&1
 cat "$OUT/host.txt"
@@ -73,7 +73,30 @@ if [ -n "$ACT" ]; then
   sleep 5
 fi
 
-adb shell input swipe 2 1200 900 1200 300 >/dev/null 2>&1
+# first-run screens: tap through anything that blocks the app
+for i in 1 2 3 4 5 6; do
+  dump ui_onboard
+  cp -f "$OUT/ui_onboard.xml" "$OUT/ui_tmp.xml" 2>/dev/null
+  tap_text "(?i)^(continue|next|start|get started|got it|ok|done|skip|allow|while using the app)$" > "$OUT/tap_onboard_$i.txt" 2>&1
+  if grep -q NOMATCH "$OUT/tap_onboard_$i.txt"; then break; fi
+  read -r OX OY < "$OUT/tap_onboard_$i.txt" || true
+  cat "$OUT/tap_onboard_$i.txt"
+  adb shell input tap "$OX" "$OY"
+  sleep 4
+done
+sleep 2; shot 03a_after_onboarding
+
+# open the drawer: the app's own navigation button first, an edge swipe as fallback
+dump ui_home
+cp -f "$OUT/ui_home.xml" "$OUT/ui_tmp.xml" 2>/dev/null
+tap_text "(?i)navigation drawer|open navigation|drawer|hamburger|open menu" > "$OUT/tap_drawer.txt" 2>&1
+cat "$OUT/tap_drawer.txt"
+read -r DX DY < "$OUT/tap_drawer.txt" || true
+if [ -n "$DX" ]; then
+  adb shell input tap "$DX" "$DY"
+else
+  adb shell input swipe 1 1200 800 1200 400 >/dev/null 2>&1
+fi
 sleep 6; shot 03_drawer
 dump ui_drawer
 cp -f "$OUT/ui_drawer.xml" "$OUT/ui_tmp.xml" 2>/dev/null
