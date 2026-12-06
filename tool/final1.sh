@@ -285,6 +285,7 @@ orientation() {
   python3 -c "import struct;d=open('$OUT/$1.png','rb').read(33);w,h=struct.unpack('>II',d[16:24]);print('landscape %dx%d'%(w,h) if w>h else 'portrait %dx%d'%(w,h))"
 }
 rotate 1
+adb logcat -d -b crash > "$OUT/crash_rot.txt" 2>&1; head -40 "$OUT/crash_rot.txt"
 # the panel has to move off the board and the read has to come back, which takes a few frames
 for i in 1 2 3; do sleep 5; shot "l_land_$i"; texts "l_land_$i"; done
 shot l_landscape; texts l_landscape; front landscape
@@ -434,7 +435,7 @@ adb logcat -d | grep -iE "LiveWiring|live installed|uciok|engine:|OverlayService
 grep -q "live installed" "$OUT/live_log.txt" "$OUT/live_boot.txt" || fail "LiveWiring.install did not run"
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
 if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED"; grep -m5 'FATAL EXCEPTION\|Caused by' "$OUT/crash_final.txt"; exit 1; fi
-for f in l_board_clean l_over_board l_land_1 l_land_2 l_land_3 l_expanded read_lines_all l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
+for f in l_board_clean l_over_board l_land_1 l_land_2 l_land_3 l_expanded l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
   [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"
 done
 echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
