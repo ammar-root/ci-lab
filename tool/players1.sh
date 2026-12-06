@@ -134,6 +134,24 @@ echo "visible player names: $seen"
 [ "$seen" -ge 3 ] || fail "fewer than three of our players are visible in the picker"
 grep -q "agg " "$OUT/picker_texts.txt" || fail "the metrics line is missing from the cards"
 
+# 4b. the ordinary bots must fill the dialog again, as they did before the strip
+bw=$(python3 - "$OUT/picker.xml" <<'PY2'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+x=x.replace('&amp;','&')
+for m in re.finditer(r'<node[^>]*>',x):
+    t=m.group(0)
+    tx=re.search(r' text="([^"]*)"',t)
+    if tx and tx.group(1).startswith('Kanya'):
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print(x2-x1); sys.exit(0)
+print('0')
+PY2
+)
+echo "ordinary bot card width: $bw px"
+[ "$bw" -ge 200 ] || fail "the ordinary bots no longer fill the dialog width (card $bw px)"
+
 # 5. scroll the strip and prove the rest of the pack is there
 strip_y=$(y_of picker "Real players")
 echo "strip y = $strip_y"
