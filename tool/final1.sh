@@ -284,7 +284,10 @@ rotate() {
 orientation() {
   python3 -c "import struct;d=open('$OUT/$1.png','rb').read(33);w,h=struct.unpack('>II',d[16:24]);print('landscape %dx%d'%(w,h) if w>h else 'portrait %dx%d'%(w,h))"
 }
-rotate 1; shot l_landscape; texts l_landscape; front landscape
+rotate 1
+# the panel has to move off the board and the read has to come back, which takes a few frames
+for i in 1 2 3; do sleep 5; shot "l_land_$i"; texts "l_land_$i"; done
+shot l_landscape; texts l_landscape; front landscape
 orientation l_landscape | tee "$OUT/rot_landscape.txt"
 grep -q landscape "$OUT/rot_landscape.txt" || fail "the display did not rotate to landscape"
 panel_up || fail "the panel did not survive landscape"
@@ -303,7 +306,15 @@ shot l_after_move
 panel_up || fail "the panel vanished when the board changed"
 
 # 4d. and does it keep showing the best move once the card is opened over the board
-adb shell input tap 700 300; sleep 3; shot l_expanded; texts l_expanded
+# The bar's position is not fixed, so try a few points inside it (below the header row, where
+# there is no button) until the frame actually changes. A tap that misses must not be reported as
+# an expanded card.
+shot l_pre_expand
+for xy in "400 330" "300 300" "500 340" "250 350" "450 360"; do
+  set -- $xy; adb shell input tap $1 $2; sleep 3; shot l_try
+  if ! cmp -s "$OUT/l_try.png" "$OUT/l_pre_expand.png"; then echo "card opened with tap $xy" | tee -a "$OUT/expand.txt"; break; fi
+done
+shot l_expanded; texts l_expanded
 sleep 4; shot l_expanded_read; texts l_expanded_read
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
@@ -416,7 +427,7 @@ adb logcat -d | grep -iE "LiveWiring|live installed|uciok|engine:|OverlayService
 grep -q "live installed" "$OUT/live_log.txt" "$OUT/live_boot.txt" || fail "LiveWiring.install did not run"
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
 if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED"; grep -m5 'FATAL EXCEPTION\|Caused by' "$OUT/crash_final.txt"; exit 1; fi
-for f in l_board_clean l_over_board l_expanded l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
+for f in l_board_clean l_over_board l_land_1 l_land_2 l_land_3 l_expanded l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
   [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"
 done
 echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
