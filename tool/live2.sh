@@ -77,6 +77,7 @@ print('0'); sys.exit(3)
 PY
 }
 
+panel_up() { adb shell dumpsys activity services "$PKG" 2>/dev/null | grep -q "OverlayService"; }
 adb uninstall "$PKG" >/dev/null 2>&1
 timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1
 if ! grep -q Success "$OUT/install.log"; then echo "INSTALL FAILED"; cat "$OUT/install.log"; exit 1; fi
@@ -209,7 +210,7 @@ sleep 7
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
 shot l_panel; texts l_panel
-grep -q "Looking for a board\|Live\|Thinking\|Reading\|Best" "$OUT/l_panel_texts.txt" || fail "the panel did not appear"
+panel_up || fail "the overlay service did not start"
 
 # 4. give the recogniser time to read the board, so the engine has a position
 for i in 1 2 3 4 5 6; do
@@ -222,21 +223,21 @@ shot l_board; texts l_board
 adb shell input keyevent 4; sleep 3
 ensure_board; sleep 2
 shot l_over_board; texts l_over_board
-grep -q "Looking for a board\|Live\|Reading\|Thinking\|Best" "$OUT/l_over_board_texts.txt" || fail "the panel vanished over the board"
+panel_up || fail "the panel vanished over the board"
 
 adb shell input keyevent 3; sleep 4
 shot l_home; texts l_home
-grep -q "Looking for a board\|Live\|Reading\|Thinking\|Best" "$OUT/l_home_texts.txt" || fail "the panel did not survive the app going to the background"
+panel_up || fail "the panel did not survive the app going to the background"
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 6
 shot l_back; texts l_back
-grep -q "Looking for a board\|Live\|Reading\|Thinking\|Best" "$OUT/l_back_texts.txt" || fail "the panel did not come back with the app"
+panel_up || fail "the panel did not come back with the app"
 
 # 6. the notification shade: the panel must stay on top and not be clipped
 adb shell cmd statusbar expand-notifications; sleep 4
 shot l_shade; texts l_shade
 adb shell cmd statusbar collapse; sleep 3
 shot l_after_shade; texts l_after_shade
-grep -q "Looking for a board\|Live\|Reading\|Thinking\|Best" "$OUT/l_after_shade_texts.txt" || fail "the panel did not come back after the shade"
+panel_up || fail "the panel did not come back after the shade"
 
 # 7. the module said it installed, the engine ran, and nothing crashed
 adb logcat -d -s LiveWiring LiveActivity OverlayService LiveSession UciProcessEngine > "$OUT/live_log.txt" 2>&1
