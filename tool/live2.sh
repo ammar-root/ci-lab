@@ -209,6 +209,9 @@ close_drawer
 sleep 2; shot l_board_clean; texts l_board_clean
 front board_clean
 adb logcat -d -s LiveWiring > "$OUT/live_boot.txt" 2>&1
+if unzip -l "$APK" | grep -q "assets/chessis_live/templates/"; then
+  echo "the apk ships its own template pack: the read must use it, nothing is pushed" | tee -a "$OUT/catp.log"
+else
 python3 tool/catp.py "$OUT/l_board_clean.png" "$OUT/learned.catp" >> "$OUT/catp.log" 2>&1
 cat "$OUT/catp.log"
 [ -s "$OUT/learned.catp" ] || fail "the piece-template pack was not built from the board screenshot"
@@ -217,6 +220,7 @@ adb push "$OUT/learned.catp" "/data/data/$PKG/files/chessis_live/learned.catp" >
 adb shell chown "$APPUID:$APPUID" "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
 adb shell chmod 600 "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
 adb shell ls -l "/data/data/$PKG/files/chessis_live/" >> "$OUT/catp.log" 2>&1
+fi
 tail -4 "$OUT/catp.log"
 
 # 1. the drawer carries the Live row, and it opens Live
@@ -270,7 +274,7 @@ shot l_over_board; texts l_over_board
 panel_up || fail "the panel vanished over the board"
 
 # 4b. one tap on the compact bar opens the full card
-adb shell input tap 456 170; sleep 3; shot l_expanded; texts l_expanded
+adb shell input tap 700 300; sleep 3; shot l_expanded; texts l_expanded
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
 
