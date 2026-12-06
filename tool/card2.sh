@@ -294,7 +294,9 @@ shot l_expanded; texts l_expanded
 # canvas-drawn and invisible to uiautomator, so try the four chip positions and keep every frame.
 # The chip row sits just under the header; sweep across it and keep every frame, so the mini
 # board switch is certainly hit once and the frame that shows it is on disk.
-for f in 0.60 0.66 0.70 0.74 0.78 0.82; do
+# The four chips sit in the left third of the card: Arrows ~0.10 of the width, Eval bar ~0.19,
+# Mini board ~0.26, Move list ~0.35. Sweep that band.
+for f in 0.20 0.24 0.26 0.28 0.32; do
   adb shell input tap $(( PX + PW * ${f#0.} / 100 )) $(( PY + 164 )); sleep 3
   shot "chip_$f"
 done
