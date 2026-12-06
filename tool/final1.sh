@@ -375,15 +375,15 @@ tap_re "Sign in with Lichess" || fail "no sign-in entry point on the lobby"
 sleep 9; shot o_signin; texts o_signin
 adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity|topResumedActivity" | head -3 > "$OUT/signin_front.txt"
 cat "$OUT/signin_front.txt"
-adb logcat -d -s ChessisSignIn > "$OUT/signin_log.txt" 2>&1
-cat "$OUT/signin_log.txt"
+adb logcat -d > "$OUT/signin_log.txt" 2>&1; grep ChessisSignIn "$OUT/signin_log.txt" > "$OUT/signin_lines.txt"
+cat "$OUT/signin_lines.txt"
 if grep -q "opened in the system browser" "$OUT/signin_log.txt"; then
   grep -qE "chrome|browser|firefox" "$OUT/signin_front.txt" || fail "the sign-in said browser but the front activity is not one"
 else
   echo "note: no browser on this image, the in-app screen is the fallback (see browsers.txt)" | tee -a "$OUT/failures.txt"
 fi
-adb logcat -d -s ChessisLive > "$OUT/read_log.txt" 2>&1
-cat "$OUT/read_log.txt"
+adb logcat -d > "$OUT/read_log.txt" 2>&1; grep -E "ChessisLive|ChessisSignIn" "$OUT/read_log.txt" > "$OUT/read_lines.txt"
+cat "$OUT/read_lines.txt"
 adb shell input keyevent 4; sleep 2
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 5
 open_online_drawer && tap_row "Online"; sleep 6
@@ -427,7 +427,7 @@ adb logcat -d | grep -iE "LiveWiring|live installed|uciok|engine:|OverlayService
 grep -q "live installed" "$OUT/live_log.txt" "$OUT/live_boot.txt" || fail "LiveWiring.install did not run"
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
 if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED"; grep -m5 'FATAL EXCEPTION\|Caused by' "$OUT/crash_final.txt"; exit 1; fi
-for f in l_board_clean l_over_board l_land_1 l_land_2 l_land_3 l_expanded l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
+for f in l_board_clean l_over_board l_land_1 l_land_2 l_land_3 l_expanded read_lines_all l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
   [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"
 done
 echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
