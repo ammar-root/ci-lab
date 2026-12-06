@@ -28,7 +28,7 @@ jobs:
           APP_PACKAGE: ${{ secrets.APP_PACKAGE }}
           APP_COMPONENT: ${{ secrets.APP_COMPONENT }}
           APK_PATH: ${{ secrets.APK_PATH }}
-          TEST_SCRIPT: players1.sh
+          TEST_SCRIPT: combined1.sh
         with:
           api-level: 34
           arch: x86_64
