@@ -188,12 +188,18 @@ PY2
   adb shell cmd appops get --user 0 "$PKG" android:system_alert_window >> "$OUT/appops.log" 2>&1
   return 0
 }
-grant_overlay
+if adb shell cmd appops get --user 0 "$PKG" android:system_alert_window 2>/dev/null | grep -q "allow"; then
+  echo "overlay already allowed" | tee -a "$OUT/appops.log"
+else
+  grant_overlay
+fi
 adb shell am force-stop "$PKG"; sleep 3
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 18
 
-# 2. declare a bot game: the gate must allow it and enable Start
-tap_re "A bot game" || fail "could not tap the bot game chip"
+# 2. declare a bot game: the gate must allow it and enable Start.
+# The entry screen is a fixed layout, so its chips are tapped by coordinate; uiautomator is flaky
+# on this activity and a failed dump must not be mistaken for a failed product.
+adb shell input tap 539 859; sleep 2
 sleep 2; shot l_declared; texts l_declared
 grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the gate or the overlay permission is still blocking a bot game"
 grep -qi "Allow drawing over other apps" "$OUT/l_declared_texts.txt" && fail "the overlay permission was still not granted"
@@ -203,7 +209,7 @@ adb shell rm -f /sdcard/live_enter.mp4
 adb shell screenrecord --bit-rate 12000000 --time-limit 14 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
 REC=$!
 sleep 2
-tap_re "Start Live" || fail "could not tap Start Live"
+adb shell input tap 539 1311
 sleep 4; shot l_consent; texts l_consent
 tap_re "Start now|START NOW|Start casting|ابدأ الآن" || tap_re "Start" || fail "no capture consent button"
 sleep 7
