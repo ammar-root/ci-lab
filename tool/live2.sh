@@ -90,7 +90,7 @@ ensure_board() {
   local i
   for i in 1 2 3 4 5; do
     texts pre
-    grep -q "Engine Paused" "$OUT/pre_texts.txt" && { echo "on the analysis board"; return 0; }
+    grep -qE "Engine Paused|depth: [0-9]|Best move" "$OUT/pre_texts.txt" && { echo "on the analysis board"; return 0; }
     tap_id ibBackArrow pre && { sleep 3; continue; }
     adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 6
   done
@@ -115,6 +115,19 @@ close_drawer() {
   return 0
 }
 
+
+front() { adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity" | head -2 > "$OUT/front_$1.txt"; echo "-- front $1 --"; cat "$OUT/front_$1.txt"; }
+open_live() {
+  local i
+  for i in 1 2 3; do
+    texts cur
+    grep -q "A bot game" "$OUT/cur_texts.txt" && { echo "the Live entry screen is in front"; return 0; }
+    echo "Live is not in front (attempt $i); reopening it from the drawer"
+    open_drawer && { tap_re "Live Chess" && sleep 6; }
+    sleep 2
+  done
+  return 1
+}
 
 # 0. root, so the emulator can carry an x86_64 engine in the app's own native library directory.
 #    The shipped APK carries the arm64 engine; every class and resource stays exactly as shipped.
@@ -141,19 +154,6 @@ if [ -z "$LIBDIR" ]; then fail "no native library directory"; else
   adb shell restorecon "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
   adb shell ls -lZ "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
 fi
-
-# 1. the drawer carries the Live row, and it opens Live
-ensure_board
-open_drawer
-shot l_drawer; texts l_drawer
-grep -q "Live Chess" "$OUT/l_drawer_texts.txt" || fail "the Live Chess row is missing"
-adb logcat -c
-tap_retry "Live Chess" || fail "could not tap the Live Chess row"
-sleep 5; shot l_entry; texts l_entry
-# what the activity manager did after the row was tapped: this is the evidence for whether Live
-# stays in front or something else is brought over it
-adb logcat -d -v time 2>/dev/null | grep -E "ActivityTaskManager|ActivityManager|LiveActivity|Skins|Displayed com.chessimprovement" | head -80 > "$OUT/live_am.txt"
-grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
 
 # 1b. "draw over other apps" is a user setting, so the proof grants it the way a user does:
 # open the screen and tap the switch. appops set is not honoured for this op on this image.
@@ -201,43 +201,54 @@ fi
 adb shell am force-stop "$PKG"; sleep 3
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 18
 
+# 1. the drawer carries the Live row, and it opens Live
+ensure_board
+open_drawer
+shot l_drawer; texts l_drawer
+grep -q "Live Chess" "$OUT/l_drawer_texts.txt" || fail "the Live Chess row is missing"
+adb logcat -c
+tap_retry "Live Chess" || fail "could not tap the Live Chess row"
+sleep 5; shot l_entry; texts l_entry
+# what the activity manager did after the row was tapped: this is the evidence for whether Live
+# stays in front or something else is brought over it
+adb logcat -d -v time 2>/dev/null | grep -E "ActivityTaskManager|ActivityManager|LiveActivity|Skins|Displayed com.chessimprovement" | head -80 > "$OUT/live_am.txt"
+grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
+
 # 2. declare a bot game: the gate must allow it and enable Start.
-# The entry screen is a fixed layout, so its chips are tapped by coordinate; uiautomator is flaky
-# on this activity and a failed dump must not be mistaken for a failed product.
+# The entry screen must be in front. If the app was restarted for the overlay grant, reopen it.
+open_live || fail "the Live entry screen would not come back"
+front entry2
 tap_retry "A bot game" || fail "could not tap the bot game chip"
-sleep 3
-sleep 2; shot l_declared; texts l_declared
+sleep 2; front chip
+adb logcat -d -v time 2>/dev/null | grep -E "ActivityTaskManager|ActivityManager|LiveActivity|Displayed com.chessimprovement" | head -120 > "$OUT/live_am_chip.txt"
+sleep 1; shot l_declared; texts l_declared
 grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the gate or the overlay permission is still blocking a bot game"
 grep -qi "Allow drawing over other apps" "$OUT/l_declared_texts.txt" && fail "the overlay permission was still not granted"
 
-# 3. record the panel arriving: the enter animation is 240 ms, so a video is the only honest frame
+# 3. record the entry: the panel's enter animation is 240 ms, so a video is the only honest frame
 adb shell rm -f /sdcard/live_enter.mp4
-adb shell screenrecord --bit-rate 12000000 --time-limit 14 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
+adb shell screenrecord --bit-rate 12000000 --time-limit 40 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
 REC=$!
 sleep 2
 shot l_before_start; texts l_before_start
 tap_retry "Start Live" || fail "could not tap Start Live"
 sleep 4; shot l_consent; texts l_consent
-sleep 3
+front consent
 tap_retry "Start now|START NOW|Start casting|ابدأ الآن" || tap_retry "Start|Allow|OK" || fail "no capture consent button"
-sleep 7
+sleep 5; shot l_after_consent; texts l_after_consent
+front consent_done
+panel_up || fail "the overlay service did not start"
+
+# 4. the panel over the app's own board: leave the entry screen, then a burst of frames
+adb shell input keyevent 4; sleep 3
+ensure_board; sleep 2
+front board
+for i in 1 2 3 4 5 6 7 8; do shot "l_panel_$i"; sleep 0.3; done
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
 shot l_panel; texts l_panel
-panel_up || fail "the overlay service did not start"
-
-# 4. give the recogniser time to read the board, so the engine has a position
-for i in 1 2 3 4 5 6; do
-  sleep 4; shot "l_board_$i"; texts "l_board_$i"
-  if grep -q "Best\|Moves" "$OUT/l_board_${i}_texts.txt"; then echo "position read on attempt $i"; break; fi
-done
-shot l_board; texts l_board
-
-# 5. the panel over the app's own board, then backgrounded and brought back
-adb shell input keyevent 4; sleep 3
-ensure_board; sleep 2
-shot l_over_board; texts l_over_board
 panel_up || fail "the panel vanished over the board"
+shot l_over_board; texts l_over_board
 
 adb shell input keyevent 3; sleep 4
 shot l_home; texts l_home
