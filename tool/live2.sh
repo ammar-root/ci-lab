@@ -119,10 +119,13 @@ close_drawer() {
 adb root > /dev/null 2>&1; sleep 4
 adb wait-for-device
 
-adb shell appops set --uid "$PKG" SYSTEM_ALERT_WINDOW allow > "$OUT/appops.log" 2>&1
-adb shell cmd appops set "$PKG" SYSTEM_ALERT_WINDOW allow >> "$OUT/appops.log" 2>&1
+APPUID=$(adb shell cmd package list packages -U "$PKG" | grep -o 'uid:[0-9]*' | head -1 | cut -d: -f2 | tr -d '\r')
+echo "app uid=$APPUID" > "$OUT/appops.log"
+adb shell appops set --user 0 "$PKG" android:system_alert_window allow >> "$OUT/appops.log" 2>&1
+adb shell appops set --uid "$APPUID" android:system_alert_window allow >> "$OUT/appops.log" 2>&1
+adb shell cmd appops set --user 0 "$PKG" SYSTEM_ALERT_WINDOW allow >> "$OUT/appops.log" 2>&1
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >> "$OUT/appops.log" 2>&1
-adb shell cmd appops get "$PKG" SYSTEM_ALERT_WINDOW >> "$OUT/appops.log" 2>&1
+adb shell cmd appops get --user 0 "$PKG" android:system_alert_window >> "$OUT/appops.log" 2>&1
 cat "$OUT/appops.log"
 
 LIBDIR=$(adb shell ls -d /data/app/*/com.chessimprovement.chessis*/lib/arm64 2>/dev/null | tr -d '\r' | head -1)
@@ -149,28 +152,39 @@ grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no ses
 # 1b. "draw over other apps" is a user setting, so the proof grants it the way a user does:
 # open the screen and tap the switch. appops set is not honoured for this op on this image.
 grant_overlay() {
-  adb shell am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d "package:$PKG" > /dev/null 2>&1
-  sleep 6; shot l_overlay_settings; texts l_overlay_settings
+  adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d "package:$PKG" > /dev/null 2>&1
+  sleep 6
+  local i found=0
+  for i in 1 2 3 4 5 6; do
+    texts ov
+    if grep -qi "Display over other apps" "$OUT/ov_texts.txt"; then found=1; break; fi
+    adb shell input swipe 540 1800 540 900 300; sleep 2
+  done
+  [ "$found" = "1" ] || { echo "no 'Display over other apps' row in app settings" | tee -a "$OUT/failures.txt"; adb shell input keyevent 4; return 1; }
+  tap_re "Display over other apps"; sleep 4
+  shot l_overlay_settings; texts l_overlay_settings
   local xy
-  uidump ov
-  xy=$(python3 - "$OUT/ov.xml" <<'PY2'
+  uidump ov2
+  xy=$(python3 - "$OUT/ov2.xml" <<'PY2'
 import re,sys
 x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+best=None
 for m in re.finditer(r'<node[^>]*>',x):
     t=m.group(0)
-    if 'android.widget.Switch' in t or 'switch_widget' in t:
+    if 'android.widget.Switch' in t or 'switch_widget' in t or 'checkable="true"' in t:
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
         if b:
-            x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+            x1,y1,x2,y2=map(int,b.groups()); best=((x1+x2)//2,(y1+y2)//2); break
+if best: print(best[0],best[1]); sys.exit(0)
 print('NOMATCH'); sys.exit(3)
 PY2
 )
   echo "overlay switch at: $xy" | tee -a "$OUT/engine.txt"
-  case "$xy" in NOMATCH*|"") echo "no overlay switch on the screen" | tee -a "$OUT/failures.txt"; return 1;; esac
+  case "$xy" in NOMATCH*|"") echo "no overlay switch on the screen" | tee -a "$OUT/failures.txt"; adb shell input keyevent 4; return 1;; esac
   set -- $xy; adb shell input tap "$1" "$2"; sleep 3
   shot l_overlay_after; texts l_overlay_after
-  adb shell input keyevent 4; sleep 3
-  adb shell cmd appops get "$PKG" SYSTEM_ALERT_WINDOW >> "$OUT/appops.log" 2>&1
+  adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2
+  adb shell cmd appops get --user 0 "$PKG" android:system_alert_window >> "$OUT/appops.log" 2>&1
   return 0
 }
 grant_overlay
