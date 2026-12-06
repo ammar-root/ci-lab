@@ -273,13 +273,26 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 3; shot "l_read_$i"; done
 shot l_over_board; texts l_over_board
 panel_up || fail "the panel vanished over the board"
 
-# 4b. rotation: does the panel come back and keep reading
-adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1; sleep 4; shot l_landscape; texts l_landscape
-front landscape
-adb shell settings put system user_rotation 0; sleep 4; shot l_portrait; texts l_portrait
-front portrait
-panel_up || fail "the panel did not survive a rotation"
+# 4b. rotation: does the panel come back and keep reading. The emulator ignores user_rotation
+#     while the app asks for one orientation, so the request is ignored for the duration.
+rotate() {
+  adb shell wm set-ignore-orientation-request true > /dev/null 2>&1
+  adb shell settings put system accelerometer_rotation 0 > /dev/null 2>&1
+  adb shell settings put system user_rotation "$1" > /dev/null 2>&1
+  sleep 6
+}
+orientation() {
+  python3 -c "import struct;d=open('$OUT/$1.png','rb').read(33);w,h=struct.unpack('>II',d[16:24]);print('landscape %dx%d'%(w,h) if w>h else 'portrait %dx%d'%(w,h))"
+}
+rotate 1; shot l_landscape; texts l_landscape; front landscape
+orientation l_landscape | tee "$OUT/rot_landscape.txt"
+grep -q landscape "$OUT/rot_landscape.txt" || fail "the display did not rotate to landscape"
+panel_up || fail "the panel did not survive landscape"
+rotate 0; shot l_portrait; texts l_portrait; front portrait
+orientation l_portrait | tee "$OUT/rot_portrait.txt"
+grep -q portrait "$OUT/rot_portrait.txt" || fail "the display did not come back to portrait"
+panel_up || fail "the panel did not survive the rotation back"
+adb shell wm set-ignore-orientation-request false > /dev/null 2>&1
 
 # 4c. generalisation: play a move on the app's own board and see Live follow it
 shot l_before_move
@@ -318,7 +331,11 @@ adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
 if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED"; grep -m5 'FATAL EXCEPTION\|Caused by' "$OUT/crash_final.txt"; exit 1; fi
 for f in l_board_clean l_drawer l_entry l_declared l_over_board l_expanded l_home l_back l_shade l_after_shade; do [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"; done
 [ -s "$OUT/live_enter.mp4" ] || fail "the enter-animation video is missing"
-[ -s "$OUT/learned.catp" ] || fail "the template pack is missing"
+if unzip -l "$APK" | grep -q "assets/chessis_live/templates/"; then
+  echo "the apk ships its own template pack, so learned.catp is not part of this run"
+else
+  [ -s "$OUT/learned.catp" ] || fail "the template pack is missing"
+fi
 echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
 if [ "$FAIL" != "0" ]; then echo "RUN INVALID: see failures.txt"; exit 1; fi
 echo "RUN OK: Live opened from the drawer, the gate allowed a bot game, the panel is up over the board, survives background and the shade, and the whole entry was recorded"
