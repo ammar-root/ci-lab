@@ -147,8 +147,12 @@ ensure_board
 open_drawer
 shot l_drawer; texts l_drawer
 grep -q "Live Chess" "$OUT/l_drawer_texts.txt" || fail "the Live Chess row is missing"
+adb logcat -c
 tap_retry "Live Chess" || fail "could not tap the Live Chess row"
 sleep 5; shot l_entry; texts l_entry
+# what the activity manager did after the row was tapped: this is the evidence for whether Live
+# stays in front or something else is brought over it
+adb logcat -d -v time 2>/dev/null | grep -E "ActivityTaskManager|ActivityManager|LiveActivity|Skins|Displayed com.chessimprovement" | head -80 > "$OUT/live_am.txt"
 grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
 
 # 1b. "draw over other apps" is a user setting, so the proof grants it the way a user does:
