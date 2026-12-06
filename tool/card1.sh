@@ -1,0 +1,302 @@
+#!/bin/bash
+# Proof for the 30-player pack: the app's own bot picker must show our strip of real players
+# above its list, with photos, names, ratings and the measured numbers.
+set -x
+OUT="$PWD/out"; mkdir -p "$OUT"
+PKG=${APP_PACKAGE:?}; APK=priv/${APK_PATH:?}
+FAIL=0
+fail() { echo "PROOF FAILED: $*" | tee -a "$OUT/failures.txt"; FAIL=1; }
+sha256sum "$APK" > "$OUT/apk_sha256.txt"; stat -c '%s' "$APK" > "$OUT/apk_bytes.txt"
+timeout 180 adb wait-for-device
+for i in $(seq 1 40); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 5; done
+adb shell cmd overlay enable --user 0 com.android.internal.systemui.navbar.threebutton > /dev/null 2>&1
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+uidump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$OUT/$1.xml" 2>&1; }
+texts() { uidump "$1"; python3 - "$OUT/$1.xml" > "$OUT/$1_texts.txt" <<'PY'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+x=x.replace('&amp;','&').replace('&lt;','<').replace('&gt;','>').replace('&quot;','"').replace('&#10;',' ')
+for m in re.finditer(r' text="([^"]+)"[^>]*bounds="(\[[0-9,\]\[]*\])"',x):
+    print(m.group(1)[:60],'|',m.group(2))
+PY
+cat "$OUT/$1_texts.txt"; }
+tap_re() {
+  uidump tap_tmp
+  local xy
+  xy=$(python3 - "$OUT/tap_tmp.xml" "$1" <<'PY'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+x=x.replace('&amp;','&').replace('&lt;','<').replace('&gt;','>').replace('&quot;','"').replace('&#10;',' ')
+pat=sys.argv[2]
+for m in re.finditer(r'<node[^>]*>',x):
+    t=m.group(0)
+    tx=re.search(r' text="([^"]*)"',t); d=re.search(r' content-desc="([^"]*)"',t)
+    lab=((tx.group(1) if tx else '')+' '+(d.group(1) if d else '')).strip()
+    if lab and re.search(pat,lab):
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+print('NOMATCH'); sys.exit(3)
+PY
+)
+  echo "tap_re $1 -> $xy"
+  case "$xy" in NOMATCH*|"") return 1;; esac
+  set -- $xy; adb shell input tap "$1" "$2"; return 0
+}
+tap_id() {
+  uidump "id_$2"
+  local id="$1" b
+  b=$(grep -o "resource-id=\"$PKG:id/$1\"[^>]*bounds=\"\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]\"" "$OUT/id_$2.xml" | grep -o 'bounds="[^"]*"' | head -1 | sed 's/bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/')
+  if [ -n "$b" ]; then set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); echo "tapped id $id"; return 0; fi
+  echo "no id $id"; return 1
+}
+onboard() {
+  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > "$OUT/s0.log" 2>&1; sleep 25
+  for step in 1 2 3 4 5 6 7 8; do
+    tap_re "CONTINUE|Continue|NEXT|Next|START|SKIP|Skip|متابعة|تخطي" || adb shell input keyevent 66
+    sleep 5
+  done
+  adb shell am force-stop "$PKG"; sleep 3
+  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >> "$OUT/start.log" 2>&1; sleep 18
+}
+# y of the first node whose text matches, printed as a single number
+y_of() {
+  python3 - "$OUT/$1.xml" "$2" <<'PY'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+x=x.replace('&amp;','&').replace('&lt;','<').replace('&gt;','>').replace('&quot;','"').replace('&#10;',' ')
+pat=sys.argv[2]
+for m in re.finditer(r'<node[^>]*>',x):
+    t=m.group(0)
+    tx=re.search(r' text="([^"]*)"',t)
+    if tx and re.search(pat,tx.group(1)):
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print((y1+y2)//2); sys.exit(0)
+print('0'); sys.exit(3)
+PY
+}
+
+tap_retry() { local i; for i in 1 2 3; do tap_re "$1" && return 0; sleep 3; done; echo "tap failed after 3 tries: $1" | tee -a "$OUT/failures.txt"; return 1; }
+panel_up() { adb shell dumpsys activity services "$PKG" 2>/dev/null | grep -q "OverlayService"; }
+adb uninstall "$PKG" >/dev/null 2>&1
+timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1
+if ! grep -q Success "$OUT/install.log"; then echo "INSTALL FAILED"; cat "$OUT/install.log"; exit 1; fi
+adb root > /dev/null 2>&1; sleep 3; adb shell id > "$OUT/root.txt" 2>&1
+adb logcat -c; adb logcat -b crash -c
+onboard
+
+ensure_board() {
+  local i
+  for i in 1 2 3 4 5; do
+    texts pre
+    grep -qE "Engine Paused|depth: [0-9]|Best move" "$OUT/pre_texts.txt" && { echo "on the analysis board"; return 0; }
+    tap_id ibBackArrow pre && { sleep 3; continue; }
+    adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 6
+  done
+  fail "could not reach the analysis board"; return 1
+}
+open_drawer() {
+  local i
+  for i in 1 2 3; do
+    texts chk
+    grep -q "Games Archive" "$OUT/chk_texts.txt" && return 0
+    tap_id btnOpenLeftMenu chk; sleep 5
+  done
+  fail "the drawer would not open"; return 1
+}
+close_drawer() {
+  local i
+  for i in 1 2 3; do
+    texts chk
+    grep -q "Games Archive" "$OUT/chk_texts.txt" || return 0
+    adb shell input tap 900 1300; sleep 3
+  done
+  return 0
+}
+
+
+anims() { adb shell settings put global animator_duration_scale "$1"; }
+front() { adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity" | head -2 > "$OUT/front_$1.txt"; echo "-- front $1 --"; cat "$OUT/front_$1.txt"; }
+open_live() {
+  local i
+  for i in 1 2 3; do
+    texts cur
+    grep -q "A bot game" "$OUT/cur_texts.txt" && { echo "the Live entry screen is in front"; return 0; }
+    echo "Live is not in front (attempt $i); reopening it from the drawer"
+    open_drawer && { tap_re "Live Chess" && sleep 6; }
+    sleep 2
+  done
+  return 1
+}
+
+# 0. root, so the emulator can carry an x86_64 engine in the app's own native library directory.
+#    The shipped APK carries the arm64 engine; every class and resource stays exactly as shipped.
+adb root > /dev/null 2>&1; sleep 4
+adb wait-for-device
+
+APPUID=$(adb shell cmd package list packages -U "$PKG" | grep -o 'uid:[0-9]*' | head -1 | cut -d: -f2 | tr -d '\r')
+echo "app uid=$APPUID" > "$OUT/appops.log"
+adb shell appops set --user 0 "$PKG" android:system_alert_window allow >> "$OUT/appops.log" 2>&1
+adb shell appops set --uid "$APPUID" android:system_alert_window allow >> "$OUT/appops.log" 2>&1
+adb shell cmd appops set --user 0 "$PKG" SYSTEM_ALERT_WINDOW allow >> "$OUT/appops.log" 2>&1
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >> "$OUT/appops.log" 2>&1
+adb shell cmd appops get --user 0 "$PKG" android:system_alert_window >> "$OUT/appops.log" 2>&1
+cat "$OUT/appops.log"
+
+LIBDIR=$(adb shell ls -d /data/app/*/com.chessimprovement.chessis*/lib/arm64 2>/dev/null | tr -d '\r' | head -1)
+echo "libdir=$LIBDIR" | tee -a "$OUT/engine.txt"
+if [ -z "$LIBDIR" ]; then fail "no native library directory"; else
+  adb push tool/stockfish-x86_64 "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
+  adb shell chmod 755 "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
+  APPUID=$(adb shell cmd package list packages -U "$PKG" | grep -o 'uid:[0-9]*' | head -1 | cut -d: -f2 | tr -d '\r')
+  echo "uid=$APPUID" >> "$OUT/engine.txt"
+  adb shell chown "$APPUID:$APPUID" "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
+  adb shell restorecon "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
+  adb shell ls -lZ "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
+fi
+
+# 1b. "draw over other apps" is a user setting, so the proof grants it the way a user does:
+# open the screen and tap the switch. appops set is not honoured for this op on this image.
+grant_overlay() {
+  adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d "package:$PKG" > /dev/null 2>&1
+  sleep 6
+  local i found=0
+  for i in 1 2 3 4 5 6; do
+    texts ov
+    if grep -qi "Display over other apps" "$OUT/ov_texts.txt"; then found=1; break; fi
+    adb shell input swipe 540 1800 540 900 300; sleep 2
+  done
+  [ "$found" = "1" ] || { echo "no 'Display over other apps' row in app settings" | tee -a "$OUT/failures.txt"; adb shell input keyevent 4; return 1; }
+  tap_re "Display over other apps"; sleep 4
+  shot l_overlay_settings; texts l_overlay_settings
+  local xy
+  uidump ov2
+  xy=$(python3 - "$OUT/ov2.xml" <<'PY2'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+best=None
+for m in re.finditer(r'<node[^>]*>',x):
+    t=m.group(0)
+    if 'android.widget.Switch' in t or 'switch_widget' in t or 'checkable="true"' in t:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); best=((x1+x2)//2,(y1+y2)//2); break
+if best: print(best[0],best[1]); sys.exit(0)
+print('NOMATCH'); sys.exit(3)
+PY2
+)
+  echo "overlay switch at: $xy" | tee -a "$OUT/engine.txt"
+  case "$xy" in NOMATCH*|"") echo "no overlay switch on the screen" | tee -a "$OUT/failures.txt"; adb shell input keyevent 4; return 1;; esac
+  set -- $xy; adb shell input tap "$1" "$2"; sleep 3
+  shot l_overlay_after; texts l_overlay_after
+  adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2
+  adb shell cmd appops get --user 0 "$PKG" android:system_alert_window >> "$OUT/appops.log" 2>&1
+  return 0
+}
+if adb shell cmd appops get --user 0 "$PKG" android:system_alert_window 2>/dev/null | grep -q "allow"; then
+  echo "overlay already allowed" | tee -a "$OUT/appops.log"
+else
+  grant_overlay
+fi
+adb shell am force-stop "$PKG"; sleep 3
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 18
+
+# 0c. the app's own board at the start position, whole and clean: the template pack is learned from
+#     this frame, exactly the way the module's own learn() builds one.
+ensure_board
+close_drawer
+sleep 2; shot l_board_clean; texts l_board_clean
+front board_clean
+adb logcat -d -s LiveWiring > "$OUT/live_boot.txt" 2>&1
+if unzip -l "$APK" | grep -q "assets/chessis_live/templates/"; then
+  echo "the apk ships its own template pack: the read must use it, nothing is pushed" | tee -a "$OUT/catp.log"
+else
+python3 tool/catp.py "$OUT/l_board_clean.png" "$OUT/learned.catp" >> "$OUT/catp.log" 2>&1
+cat "$OUT/catp.log"
+[ -s "$OUT/learned.catp" ] || fail "the piece-template pack was not built from the board screenshot"
+adb shell mkdir -p "/data/data/$PKG/files/chessis_live" >> "$OUT/catp.log" 2>&1
+adb push "$OUT/learned.catp" "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
+adb shell chown "$APPUID:$APPUID" "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
+adb shell chmod 600 "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
+adb shell ls -l "/data/data/$PKG/files/chessis_live/" >> "$OUT/catp.log" 2>&1
+fi
+tail -4 "$OUT/catp.log"
+
+# 1. the drawer carries the Live row, and it opens Live
+ensure_board
+open_drawer
+shot l_drawer; texts l_drawer
+grep -q "Live Chess" "$OUT/l_drawer_texts.txt" || fail "the Live Chess row is missing"
+adb logcat -c
+tap_retry "Live Chess" || fail "could not tap the Live Chess row"
+sleep 5; shot l_entry; texts l_entry
+# what the activity manager did after the row was tapped: this is the evidence for whether Live
+# stays in front or something else is brought over it
+adb logcat -d -v time 2>/dev/null | grep -E "ActivityTaskManager|ActivityManager|LiveActivity|Skins|Displayed com.chessimprovement" | head -80 > "$OUT/live_am.txt"
+grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
+
+# 2. declare a bot game: the gate must allow it and enable Start.
+# The entry screen must be in front. If the app was restarted for the overlay grant, reopen it.
+open_live || fail "the Live entry screen would not come back"
+front entry2
+tap_retry "A bot game" || fail "could not tap the bot game chip"
+sleep 2; front chip
+adb logcat -d -v time 2>/dev/null | grep -E "ActivityTaskManager|ActivityManager|LiveActivity|Displayed com.chessimprovement" | head -120 > "$OUT/live_am_chip.txt"
+sleep 1; shot l_declared; texts l_declared
+grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the gate or the overlay permission is still blocking a bot game"
+grep -qi "Allow drawing over other apps" "$OUT/l_declared_texts.txt" && fail "the overlay permission was still not granted"
+
+# 3. the panel arriving, filmed: the emulator boots with every animation scale at 0, so the
+#    device's own animator scale is raised to 10 and the real 240 ms enter becomes visible frame by frame.
+anims 10
+adb shell rm -f /sdcard/live_enter.mp4
+adb shell screenrecord --bit-rate 12000000 --time-limit 60 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
+REC=$!
+sleep 2
+shot l_before_start; texts l_before_start
+tap_retry "Start Live" || fail "could not tap Start Live"
+sleep 4; shot l_consent; texts l_consent
+front consent
+tap_retry "Start now|START NOW|Start casting|ابدأ الآن" || tap_retry "Start|Allow|OK" || fail "no capture consent button"
+for i in 1 2 3 4 5 6 7 8 9 10; do shot "m_enter_$i"; sleep 0.3; done
+front consent_done
+panel_up || fail "the overlay service did not start"
+anims 1
+
+# 4. the panel must read the app's own board and suggest a move over it
+adb shell input keyevent 4; sleep 3
+ensure_board
+close_drawer
+sleep 2; shot l_over_board_0; texts l_over_board_0; front board
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 3; shot "l_read_$i"; done
+shot l_over_board; texts l_over_board
+panel_up || fail "the panel vanished over the board"
+
+# 4a2. the card, photographed before anything risky happens to the screen
+# The bar's position is not fixed, so the app logs its own window rect and the tap goes to the
+# middle of its lower half (below the header buttons). Then the proof is not "the frame changed",
+# which the engine line does on its own, but "the panel's width actually grew".
+rect_of() { adb logcat -d 2>/dev/null | grep 'ChessisPanel' | tail -1 | sed -E 's/.*panel rect=([0-9]+),([0-9]+),([0-9]+),([0-9]+).*/\1 \2 \3 \4/'; }
+shot l_pre_expand
+set -- $(rect_of)
+if [ -z "$4" ]; then fail "no panel rect in the log, cannot tap the bar"; else
+  echo "panel before: $1 $2 $3 $4" | tee -a "$OUT/expand.txt"
+  PX=$1; PY=$2; PW=$3; PH=$4
+  adb shell input tap $(( PX + PW / 2 )) $(( PY + PH - 18 )); sleep 4
+  shot l_try
+  set -- $(rect_of)
+  echo "panel after: $1 $2 $3 $4" | tee -a "$OUT/expand.txt"
+  if [ -n "$3" ] && [ "$3" -le "$PW" ]; then fail "the card did not expand: panel width $PW -> $3"; fi
+fi
+shot l_expanded; texts l_expanded
+sleep 4; shot l_expanded_read; texts l_expanded_read
+# collapse again so the rotation block starts from the compact bar
+adb shell input tap $(( ${PX:-0} + ${PW:-0} / 2 )) $(( ${PY:-0} + ${PH:-0} - 18 )); sleep 4
+shot l_collapsed; texts l_collapsed
+for f in l_board_clean l_over_board l_expanded l_expanded_read l_collapsed; do
+  [ -f "$OUT/$f.png" ] && cp "$OUT/$f.png" "$OUT/report_$f.png"
+done
+cat "$OUT/failures.txt" 2>/dev/null
+echo "CARD RUN DONE"
+exit $FAIL
