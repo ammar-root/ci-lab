@@ -209,8 +209,7 @@ close_drawer
 sleep 2; shot l_board_clean; texts l_board_clean
 front board_clean
 adb logcat -d -s LiveWiring > "$OUT/live_boot.txt" 2>&1
-convert "$OUT/l_board_clean.png" -resize '1440x1440>' -depth 8 -write "$OUT/board.rgb" -format "%w %h" info: > "$OUT/board_dims.txt" 2>/dev/null
-python3 tool/catp.py "$OUT/board.rgb" $(cat "$OUT/board_dims.txt") "$OUT/learned.catp" >> "$OUT/catp.log" 2>&1
+python3 tool/catp.py "$OUT/l_board_clean.png" "$OUT/learned.catp" >> "$OUT/catp.log" 2>&1
 cat "$OUT/catp.log"
 [ -s "$OUT/learned.catp" ] || fail "the piece-template pack was not built from the board screenshot"
 adb shell mkdir -p "/data/data/$PKG/files/chessis_live" >> "$OUT/catp.log" 2>&1
