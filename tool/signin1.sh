@@ -87,6 +87,7 @@ adb logcat -c; adb logcat -b crash -c
 onboard
 
 
+front() { adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity" | head -2 > "$OUT/front_$1.txt"; echo "-- front $1 --"; cat "$OUT/front_$1.txt"; }
 open_online_drawer() {
   local i
   for i in 1 2 3; do
