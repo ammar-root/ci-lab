@@ -444,6 +444,11 @@ if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED"; gr
 for f in l_board_clean l_over_board l_land_1 l_land_2 l_land_3 l_expanded l_expanded_read l_landscape l_portrait l_after_move o_lobby_en o_lobby_en_mid o_lobby_en_bottom o_lobby_ar o_lobby_ar_mid o_lobby_ar_bottom o_drawer_ar o_signin; do
   [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"
 done
-echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
+echo "--- failures ---"; # The read log has to be dumped after Live has run, not at the sign-in step: every earlier run
+# wrote an empty read_lines.txt because it was captured before the overlay ever started.
+adb logcat -d > "$OUT/read_full.txt" 2>&1
+grep -E "ChessisLive|ChessisPanel" "$OUT/read_full.txt" > "$OUT/read_lines.txt"
+tail -40 "$OUT/read_lines.txt"
+cat "$OUT/failures.txt" 2>/dev/null
 if [ "$FAIL" != "0" ]; then echo "RUN INVALID: see failures.txt"; exit 1; fi
 echo "RUN OK: Live reads the shipped pack, follows a played move, survives rotation, docks its card under the board, and the Online lobby drew in English and in Arabic"
