@@ -306,14 +306,21 @@ shot l_after_move
 panel_up || fail "the panel vanished when the board changed"
 
 # 4d. and does it keep showing the best move once the card is opened over the board
-# The bar's position is not fixed, so try a few points inside it (below the header row, where
-# there is no button) until the frame actually changes. A tap that misses must not be reported as
-# an expanded card.
+# The bar's position is not fixed, so the app logs its own window rect and the tap goes to the
+# middle of its lower half (below the header buttons). Then the proof is not "the frame changed",
+# which the engine line does on its own, but "the panel's width actually grew".
+rect_of() { adb logcat -d 2>/dev/null | grep 'ChessisPanel' | tail -1 | sed -E 's/.*panel rect=([0-9]+),([0-9]+),([0-9]+),([0-9]+).*/\1 \2 \3 \4/'; }
 shot l_pre_expand
-for xy in "400 330" "300 300" "500 340" "250 350" "450 360"; do
-  set -- $xy; adb shell input tap $1 $2; sleep 3; shot l_try
-  if ! cmp -s "$OUT/l_try.png" "$OUT/l_pre_expand.png"; then echo "card opened with tap $xy" | tee -a "$OUT/expand.txt"; break; fi
-done
+set -- $(rect_of)
+if [ -z "$4" ]; then fail "no panel rect in the log, cannot tap the bar"; else
+  echo "panel before: $1 $2 $3 $4" | tee -a "$OUT/expand.txt"
+  PX=$1; PY=$2; PW=$3; PH=$4
+  adb shell input tap $(( PX + PW / 2 )) $(( PY + PH - 18 )); sleep 4
+  shot l_try
+  set -- $(rect_of)
+  echo "panel after: $1 $2 $3 $4" | tee -a "$OUT/expand.txt"
+  if [ -n "$3" ] && [ "$3" -le "$PW" ]; then fail "the card did not expand: panel width $PW -> $3"; fi
+fi
 shot l_expanded; texts l_expanded
 sleep 4; shot l_expanded_read; texts l_expanded_read
 wait $REC 2>/dev/null
