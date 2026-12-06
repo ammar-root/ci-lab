@@ -119,7 +119,7 @@ for i in 1 2 3 4 5 6; do
 done
 [ "$found" = "1" ] || fail "the play setup dialog never showed an All Bots button"
 tap_re "All Bots" || fail "could not tap All Bots"
-sleep 6; shot picker; texts picker
+sleep 6; shot picker; texts picker; sleep 3; shot picker_settled
 
 # 3. the app's own picker is open
 grep -q "Choose a bot" "$OUT/picker_texts.txt" || fail "the bot picker dialog did not open"
@@ -141,7 +141,7 @@ if [ "$strip_y" != "0" ]; then
   for i in 1 2 3 4; do adb shell input swipe 950 $((strip_y + 150)) 150 $((strip_y + 150)) 350; sleep 1; done
   sleep 2; shot picker_scrolled; texts picker_scrolled
   more=0
-  for n in Tal Fischer Karpov Petrosian Spassky Hou Humpy Kosteniuk Krush Finegold Cramling Naroditsky Rozman Keymer Shirov; do
+  for n in Nakamura Liren Topalov Firouzja Giri Nepomniachtchi Ivanchuk Anand Kramnik So Hou Humpy Kosteniuk Krush Finegold Cramling Naroditsky Rozman Tal Fischer Karpov Petrosian Spassky; do
     grep -q "$n" "$OUT/picker_scrolled_texts.txt" && more=$((more+1))
   done
   echo "further names after scrolling: $more"
@@ -151,7 +151,7 @@ else
 fi
 
 # 6. one card opens the player's numbers
-tap_re "Carlsen|Kasparov|Caruana|Tal|Fischer" || fail "no player card to tap"
+tap_re "(?i)carlsen|kasparov|caruana|nakamura|liren|topalov|firouzja" || fail "no player card to tap"
 sleep 3; shot player_profile; texts player_profile
 grep -q "Rating" "$OUT/player_profile_texts.txt" || fail "tapping a card did not open the player's numbers"
 
