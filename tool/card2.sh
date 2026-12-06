@@ -296,7 +296,9 @@ shot l_expanded; texts l_expanded
 # board switch is certainly hit once and the frame that shows it is on disk.
 # The four chips sit in the left third of the card: Arrows ~0.10 of the width, Eval bar ~0.19,
 # Mini board ~0.26, Move list ~0.35. Sweep that band.
-for f in 0.20 0.24 0.26 0.28 0.32; do
+# Measured from the frame: the four chips span roughly 48-582 px of a 1080 px card, so the
+# Mini board chip sits at about 0.33 of the card width.
+for f in 0.32 0.34 0.36 0.38 0.40; do
   adb shell input tap $(( PX + PW * ${f#0.} / 100 )) $(( PY + 164 )); sleep 3
   shot "chip_$f"
 done
