@@ -124,9 +124,10 @@ if open_dialog en_reopen; then
   tap_id ivClose en_reopen_close || adb shell input keyevent 4
 fi
 
-# --- the drawer rows still work (from a fresh main screen, not from the settings page) ---
-adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 12
-tap_id btnOpenLeftMenu drawer_check; sleep 5; shot en_drawer; texts en_drawer
+# --- the drawer rows still work: a fresh process always lands on the main screen ---
+adb shell am force-stop "$PKG"; sleep 3
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 20
+tap_id btnOpenLeftMenu drawer_check; sleep 6; shot en_drawer; texts en_drawer
 grep -qF "Online" "$OUT/en_drawer_texts.txt" || fail "drawer: the Online row is missing"
 grep -qF "Live Chess" "$OUT/en_drawer_texts.txt" || fail "drawer: the Live Chess row is missing"
 adb shell input keyevent 4
