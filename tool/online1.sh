@@ -116,7 +116,7 @@ tap_re "Online" || fail "no Online row in the drawer"
 sleep 7; shot online_account; texts online_account
 grep -qi "Online" "$OUT/online_account_texts.txt" || fail "the Online row opened nothing"
 
-tap_re "Sign in" || echo "no sign-in button on the account screen"
+tap_re "SIGN IN" || echo "no sign-in button on the account screen"
 sleep 10; shot online_signin; texts online_signin
 adb shell dumpsys activity activities > "$OUT/online_tasks.txt" 2>&1
 grep -E "mResumedActivity|ResumedActivity" "$OUT/online_tasks.txt" | head -5
@@ -127,4 +127,16 @@ adb shell am start -n "$PKG/com.chessimprovement.chessis.online.OnlineGameActivi
 sleep 8; shot online_game; texts online_game
 adb logcat -d -s OnlineSession:* OnlineGame:* AndroidRuntime:E > "$OUT/online_game_log.txt" 2>&1 || true
 grep -q "FATAL EXCEPTION" "$OUT/online_game_log.txt" && fail "the game screen crashed"
+grep -q "not signed in to Lichess" "$OUT/online_game_texts.txt" || fail "the game screen lost its honest refusal text"
+
+# the lobby on its own, signed out: it must render and say so
+adb shell am force-stop "$PKG"; sleep 2
+adb shell am start -n "$PKG/com.chessimprovement.chessis.online.OnlineLobbyActivity" > "$OUT/online_lobby_start.log" 2>&1
+sleep 8; shot online_lobby; texts online_lobby
+adb logcat -d -s AndroidRuntime:E > "$OUT/online_lobby_log.txt" 2>&1 || true
+grep -q "FATAL EXCEPTION" "$OUT/online_lobby_log.txt" && fail "the lobby crashed"
+
+echo "online proof finished, failures=$FAIL"
+[ "$FAIL" = "0" ] || exit 1
+exit 0
 
