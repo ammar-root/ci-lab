@@ -77,6 +77,7 @@ print('0'); sys.exit(3)
 PY
 }
 
+tap_retry() { local i; for i in 1 2 3; do tap_re "$1" && return 0; sleep 3; done; echo "tap failed after 3 tries: $1" | tee -a "$OUT/failures.txt"; return 1; }
 panel_up() { adb shell dumpsys activity services "$PKG" 2>/dev/null | grep -q "OverlayService"; }
 adb uninstall "$PKG" >/dev/null 2>&1
 timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1
@@ -146,7 +147,7 @@ ensure_board
 open_drawer
 shot l_drawer; texts l_drawer
 grep -q "Live Chess" "$OUT/l_drawer_texts.txt" || fail "the Live Chess row is missing"
-tap_re "Live Chess" || fail "could not tap the Live Chess row"
+tap_retry "Live Chess" || fail "could not tap the Live Chess row"
 sleep 5; shot l_entry; texts l_entry
 grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
 
@@ -199,7 +200,8 @@ adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/nu
 # 2. declare a bot game: the gate must allow it and enable Start.
 # The entry screen is a fixed layout, so its chips are tapped by coordinate; uiautomator is flaky
 # on this activity and a failed dump must not be mistaken for a failed product.
-adb shell input tap 539 859; sleep 2
+tap_retry "A bot game" || fail "could not tap the bot game chip"
+sleep 3
 sleep 2; shot l_declared; texts l_declared
 grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the gate or the overlay permission is still blocking a bot game"
 grep -qi "Allow drawing over other apps" "$OUT/l_declared_texts.txt" && fail "the overlay permission was still not granted"
@@ -209,9 +211,11 @@ adb shell rm -f /sdcard/live_enter.mp4
 adb shell screenrecord --bit-rate 12000000 --time-limit 14 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
 REC=$!
 sleep 2
-adb shell input tap 539 1311
+shot l_before_start; texts l_before_start
+tap_retry "Start Live" || fail "could not tap Start Live"
 sleep 4; shot l_consent; texts l_consent
-tap_re "Start now|START NOW|Start casting|ابدأ الآن" || tap_re "Start" || fail "no capture consent button"
+sleep 3
+tap_retry "Start now|START NOW|Start casting|ابدأ الآن" || tap_retry "Start|Allow|OK" || fail "no capture consent button"
 sleep 7
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
