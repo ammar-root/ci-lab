@@ -148,6 +148,7 @@ sleep 6; shot glass_settings; texts glass_settings
 grep -q "Board & pieces" "$OUT/glass_settings_texts.txt" || fail "Settings did not open"
 
 # 3. our code's own log
+adb logcat -d -s SkinsBG:* > "$OUT/skins_bg.txt" 2>&1 || true
 adb logcat -d > "$OUT/logcat_all.txt" 2>&1
 grep -a "Skins" "$OUT/logcat_all.txt" > "$OUT/skins_log.txt" 2>&1
 cat "$OUT/skins_log.txt"
