@@ -89,30 +89,42 @@ adb root > /dev/null 2>&1; sleep 3; adb shell id > "$OUT/root.txt" 2>&1
 adb logcat -c; adb logcat -b crash -c
 onboard
 
-# 0. the app launches with the drawer open: close it so the board shot really is the board
-texts state_start
-for i in 1 2 3; do
-  grep -q "Games Archive" "$OUT/state_start_texts.txt" || break
-  adb shell input keyevent 4; sleep 3; texts state_start
-done
-grep -q "Games Archive" "$OUT/state_start_texts.txt" && fail "the drawer would not close, so no board shot"
+# helpers: the app answers the back key on the board with an exit dialog, so the drawer is
+# closed by tapping beside it, never with back.
+drawer_open() { texts "$1"; grep -q "Games Archive" "$OUT/$1_texts.txt"; }
+open_drawer() {
+  local tag="$1" i
+  for i in 1 2 3; do
+    drawer_open "chk_$tag" && return 0
+    tap_id btnOpenLeftMenu "$tag" ; sleep 5
+  done
+  drawer_open "chk_$tag" && return 0
+  fail "the drawer would not open ($tag)"; return 1
+}
+close_drawer() {
+  local tag="$1" i
+  for i in 1 2 3; do
+    drawer_open "chk_$tag" || return 0
+    adb shell input tap 620 1200; sleep 3
+  done
+  drawer_open "chk_$tag" && { fail "the drawer would not close ($tag)"; return 1; }
+  return 0
+}
+no_exit_dialog() { grep -q "Do you want to Exit" "$OUT/$1_texts.txt" && fail "an exit dialog is on screen ($1)"; return 0; }
 
-# 1. the app as it ships: its own dark skin on the board, then the drawer
-shot glass_off_board; texts glass_off_board
-tap_id btnOpenLeftMenu off_drawer; sleep 5; texts off_drawer
-grep -q "Games Archive" "$OUT/off_drawer_texts.txt" || fail "the drawer did not open for the reference shot"
-shot glass_off_drawer
-adb shell input keyevent 4; sleep 3; texts off_closed
-grep -q "Games Archive" "$OUT/off_closed_texts.txt" && fail "the drawer stayed open after back"
+# 1. the app as it ships, its own dark skin: board first, then the drawer
+close_drawer ref; texts ref_board; no_exit_dialog ref_board
+shot glass_off_board
+open_drawer ref && { shot glass_off_drawer; no_exit_dialog ref_drawer; }
+close_drawer ref2
 
-# 2. our Liquid Glass skin, applied by our code at process start and on every layout pass
+# 2. our Liquid Glass skin: applied by our code at process start and on every layout pass
 set_skin liquidglass
-texts state_glass
-grep -q "Games Archive" "$OUT/state_glass_texts.txt" && { adb shell input keyevent 4; sleep 3; }
-shot glass_board; texts glass_board
-tap_id btnOpenLeftMenu glass_drawer; sleep 5; texts glass_drawer
-grep -q "Games Archive" "$OUT/glass_drawer_texts.txt" || fail "the drawer did not open under the skin"
-shot glass_drawer
+texts state_glass; no_exit_dialog state_glass
+close_drawer glass
+texts glass_board; no_exit_dialog glass_board
+shot glass_board
+open_drawer glass && { shot glass_drawer; no_exit_dialog glass_drawer; }
 tap_re "Settings" || fail "no Settings row in the drawer"
 sleep 6; shot glass_settings; texts glass_settings
 grep -q "Board & pieces" "$OUT/glass_settings_texts.txt" || fail "Settings did not open"
