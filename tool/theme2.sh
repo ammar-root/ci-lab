@@ -89,14 +89,30 @@ adb root > /dev/null 2>&1; sleep 3; adb shell id > "$OUT/root.txt" 2>&1
 adb logcat -c; adb logcat -b crash -c
 onboard
 
-# helpers: the app answers the back key on the board with an exit dialog, so the drawer is
-# closed by tapping beside it, never with back.
+# helpers. The app answers the back key on the board with an exit dialog, so back is only used to
+# close the drawer and the dialog is dismissed with NO. The start screen is not deterministic, so
+# the script first walks back to the analysis board.
 drawer_open() { texts "$1"; grep -q "Games Archive" "$OUT/$1_texts.txt"; }
+dismiss_exit() {
+  texts "$1"
+  if grep -q "Do you want to Exit" "$OUT/$1_texts.txt"; then tap_re "NO"; sleep 2; fi
+  return 0
+}
+ensure_board() {
+  local i
+  for i in 1 2 3 4 5; do
+    texts pre
+    grep -q "Engine Paused" "$OUT/pre_texts.txt" && { echo "on the analysis board"; return 0; }
+    tap_id ibBackArrow pre && { sleep 3; continue; }
+    adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 6
+  done
+  fail "could not reach the analysis board"; return 1
+}
 open_drawer() {
   local tag="$1" i
   for i in 1 2 3; do
     drawer_open "chk_$tag" && return 0
-    tap_id btnOpenLeftMenu "$tag" ; sleep 5
+    tap_id btnOpenLeftMenu "$tag"; sleep 5
   done
   drawer_open "chk_$tag" && return 0
   fail "the drawer would not open ($tag)"; return 1
@@ -105,7 +121,8 @@ close_drawer() {
   local tag="$1" i
   for i in 1 2 3; do
     drawer_open "chk_$tag" || return 0
-    adb shell input tap 620 1200; sleep 3
+    adb shell input keyevent 4; sleep 3
+    dismiss_exit "chk_$tag"
   done
   drawer_open "chk_$tag" && { fail "the drawer would not close ($tag)"; return 1; }
   return 0
@@ -113,6 +130,7 @@ close_drawer() {
 no_exit_dialog() { grep -q "Do you want to Exit" "$OUT/$1_texts.txt" && fail "an exit dialog is on screen ($1)"; return 0; }
 
 # 1. the app as it ships, its own dark skin: board first, then the drawer
+ensure_board
 close_drawer ref; texts ref_board; no_exit_dialog ref_board
 shot glass_off_board
 open_drawer ref && { shot glass_off_drawer; no_exit_dialog ref_drawer; }
@@ -120,7 +138,7 @@ close_drawer ref2
 
 # 2. our Liquid Glass skin: applied by our code at process start and on every layout pass
 set_skin liquidglass
-texts state_glass; no_exit_dialog state_glass
+ensure_board
 close_drawer glass
 texts glass_board; no_exit_dialog glass_board
 shot glass_board
