@@ -287,8 +287,23 @@ orientation() {
 # middle of its lower half (below the header buttons). Then the proof is not "the frame changed",
 # which the engine line does on its own, but "the panel's width actually grew".
 rect_of() { adb logcat -d 2>/dev/null | grep 'panel rect=' | tail -1 | sed -E 's/.*panel rect=([0-9]+),([0-9]+),([0-9]+),([0-9]+).*/\1 \2 \3 \4/'; }
+# The panel logs its rect when it is placed, and the script must not ask before it has. Bounded
+# wait: ten seconds, then give up and let the caller fail with the real reason.
+wait_rect() {
+  local i xy
+  for i in $(seq 1 10); do
+    xy=$(rect_of)
+    if [ -n "$xy" ] && [ "$(echo $xy | wc -w)" = "4" ]; then echo "$xy"; return 0; fi
+    sleep 1
+  done
+  echo ""
+  return 1
+}
+# The capture rate only exists while the screen moves: MediaProjection sends no frame for a still
+# screen, so the number is read straight after something moves.
+motion_rate() { adb logcat -d | grep 'capture ' | tail -2 | tee -a "$OUT/expand.txt"; }
 shot l_pre_expand
-set -- $(rect_of)
+set -- $(wait_rect)
 if [ -n "$3" ] && [ "$3" -lt 200 ]; then echo "the compact state is a dot: $3 px wide" | tee -a "$OUT/expand.txt"; else fail "the compact state is not a dot (width $3)"; fi
 if [ -z "$4" ]; then fail "no panel rect in the log, cannot tap the bar"; else
   echo "panel before: $1 $2 $3 $4" | tee -a "$OUT/expand.txt"
@@ -310,6 +325,7 @@ sleep 4; shot l_expanded_read; texts l_expanded_read
 # rotate with the card OPEN: the frozen line and the paused label survive, the card re-docks
 rotate 1
 shot l_land_card; texts l_land_card; orientation l_land_card | tee "$OUT/rot_card.txt"
+motion_rate
 sleep 6; shot l_land_card2
 adb logcat -d | grep 'ChessisPanel' > "$OUT/panel_log_land.txt"
 grep -qE 'label=(Reading|Thinking)' "$OUT/panel_log_land.txt" || fail "the card stopped reading after the rotation"
@@ -355,6 +371,7 @@ if [ -z "$MINI" ]; then fail "the panel never logged its chip rectangles"; else
 fi
 shot l_chip_on; texts l_chip_on
 adb shell input tap 607 1387; sleep 1; adb shell input tap 607 1117; sleep 8
+motion_rate
 shot l_card_move
 adb logcat -d | grep 'line updated' | tail -1 | tee -a "$OUT/expand.txt"
 adb logcat -d | grep -q 'line updated' || fail "no measured move-to-line latency while the card was open"
