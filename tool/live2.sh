@@ -119,8 +119,11 @@ close_drawer() {
 adb root > /dev/null 2>&1; sleep 4
 adb wait-for-device
 
-adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow > "$OUT/appops.log" 2>&1
-adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
+adb shell appops set --uid "$PKG" SYSTEM_ALERT_WINDOW allow > "$OUT/appops.log" 2>&1
+adb shell cmd appops set "$PKG" SYSTEM_ALERT_WINDOW allow >> "$OUT/appops.log" 2>&1
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >> "$OUT/appops.log" 2>&1
+adb shell cmd appops get "$PKG" SYSTEM_ALERT_WINDOW >> "$OUT/appops.log" 2>&1
+cat "$OUT/appops.log"
 
 LIBDIR=$(adb shell ls -d /data/app/*/com.chessimprovement.chessis*/lib/arm64 2>/dev/null | tr -d '\r' | head -1)
 echo "libdir=$LIBDIR" | tee -a "$OUT/engine.txt"
@@ -142,6 +145,19 @@ grep -q "Live Chess" "$OUT/l_drawer_texts.txt" || fail "the Live Chess row is mi
 tap_re "Live Chess" || fail "could not tap the Live Chess row"
 sleep 5; shot l_entry; texts l_entry
 grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
+
+# 1b. if the app still thinks it cannot draw over other apps, grant it on the Settings screen
+texts l_gate
+if grep -q "Allow drawing over other apps" "$OUT/l_gate_texts.txt"; then
+  echo "overlay permission missing: going through Settings" | tee -a "$OUT/failures.txt"
+  adb shell am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d "package:$PKG" > /dev/null 2>&1; sleep 5
+  tap_re "Chessis" || adb shell input swipe 540 1800 540 600 300
+  sleep 2; shot l_overlay_settings; texts l_overlay_settings
+  tap_re "Allow|allowed|ON" || echo "could not toggle overlay permission" | tee -a "$OUT/failures.txt"
+  sleep 3; adb shell input keyevent 4; sleep 3
+  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 8
+  ensure_board; open_drawer; tap_re "Live Chess"; sleep 5
+fi
 
 # 2. declare a bot game: the gate must allow it and enable Start
 tap_re "A bot game" || fail "could not tap the bot game chip"
@@ -190,7 +206,8 @@ shot l_after_shade; texts l_after_shade
 grep -q "Looking for a board\|Live\|Reading\|Thinking\|Best" "$OUT/l_after_shade_texts.txt" || fail "the panel did not come back after the shade"
 
 # 7. the module said it installed, the engine ran, and nothing crashed
-adb logcat -d -s LiveWiring:LiveActivity:OverlayService:LiveSession:UciProcessEngine:* > "$OUT/live_log.txt" 2>&1
+adb logcat -d -s LiveWiring LiveActivity OverlayService LiveSession UciProcessEngine > "$OUT/live_log.txt" 2>&1
+adb logcat -d | grep -iE "LiveWiring|live installed|uciok|engine:|OverlayService|LiveSession" >> "$OUT/live_log.txt" 2>&1
 grep -q "live installed" "$OUT/live_log.txt" || fail "LiveWiring.install did not run"
 grep -qi "uciok\|engine:" "$OUT/live_log.txt" || echo "note: no engine line in the log" | tee -a "$OUT/failures.txt"
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
