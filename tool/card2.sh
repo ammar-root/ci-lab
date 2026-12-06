@@ -292,8 +292,10 @@ fi
 shot l_expanded; texts l_expanded
 # The mini board defaults off, so switch it on to photograph the piece art. The chip row is
 # canvas-drawn and invisible to uiautomator, so try the four chip positions and keep every frame.
-for f in 0.12 0.35 0.60 0.85; do
-  adb shell input tap $(( PX + PW * ${f#0.} / 100 )) $(( PY + 150 )); sleep 3
+# The chip row sits just under the header; sweep across it and keep every frame, so the mini
+# board switch is certainly hit once and the frame that shows it is on disk.
+for f in 0.60 0.66 0.70 0.74 0.78 0.82; do
+  adb shell input tap $(( PX + PW * ${f#0.} / 100 )) $(( PY + 164 )); sleep 3
   shot "chip_$f"
 done
 sleep 2; shot l_card_art; texts l_card_art
