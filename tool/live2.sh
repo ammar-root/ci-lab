@@ -130,7 +130,7 @@ echo "libdir=$LIBDIR" | tee -a "$OUT/engine.txt"
 if [ -z "$LIBDIR" ]; then fail "no native library directory"; else
   adb push tool/stockfish-x86_64 "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
   adb shell chmod 755 "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
-  APPUID=$(adb shell dumpsys package "$PKG" | grep -o 'userId=[0-9]*' | head -1 | cut -d= -f2 | tr -d '\r')
+  APPUID=$(adb shell cmd package list packages -U "$PKG" | grep -o 'uid:[0-9]*' | head -1 | cut -d: -f2 | tr -d '\r')
   echo "uid=$APPUID" >> "$OUT/engine.txt"
   adb shell chown "$APPUID:$APPUID" "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
   adb shell restorecon "$LIBDIR/libsfengine.so" >> "$OUT/engine.txt" 2>&1
@@ -146,23 +146,42 @@ tap_re "Live Chess" || fail "could not tap the Live Chess row"
 sleep 5; shot l_entry; texts l_entry
 grep -q "A bot game" "$OUT/l_entry_texts.txt" || fail "Live did not open (no session chips)"
 
-# 1b. if the app still thinks it cannot draw over other apps, grant it on the Settings screen
-texts l_gate
-if grep -q "Allow drawing over other apps" "$OUT/l_gate_texts.txt"; then
-  echo "overlay permission missing: going through Settings" | tee -a "$OUT/failures.txt"
-  adb shell am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d "package:$PKG" > /dev/null 2>&1; sleep 5
-  tap_re "Chessis" || adb shell input swipe 540 1800 540 600 300
-  sleep 2; shot l_overlay_settings; texts l_overlay_settings
-  tap_re "Allow|allowed|ON" || echo "could not toggle overlay permission" | tee -a "$OUT/failures.txt"
-  sleep 3; adb shell input keyevent 4; sleep 3
-  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 8
-  ensure_board; open_drawer; tap_re "Live Chess"; sleep 5
-fi
+# 1b. "draw over other apps" is a user setting, so the proof grants it the way a user does:
+# open the screen and tap the switch. appops set is not honoured for this op on this image.
+grant_overlay() {
+  adb shell am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d "package:$PKG" > /dev/null 2>&1
+  sleep 6; shot l_overlay_settings; texts l_overlay_settings
+  local xy
+  uidump ov
+  xy=$(python3 - "$OUT/ov.xml" <<'PY2'
+import re,sys
+x=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+for m in re.finditer(r'<node[^>]*>',x):
+    t=m.group(0)
+    if 'android.widget.Switch' in t or 'switch_widget' in t:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',t)
+        if b:
+            x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+print('NOMATCH'); sys.exit(3)
+PY2
+)
+  echo "overlay switch at: $xy" | tee -a "$OUT/engine.txt"
+  case "$xy" in NOMATCH*|"") echo "no overlay switch on the screen" | tee -a "$OUT/failures.txt"; return 1;; esac
+  set -- $xy; adb shell input tap "$1" "$2"; sleep 3
+  shot l_overlay_after; texts l_overlay_after
+  adb shell input keyevent 4; sleep 3
+  adb shell cmd appops get "$PKG" SYSTEM_ALERT_WINDOW >> "$OUT/appops.log" 2>&1
+  return 0
+}
+grant_overlay
+adb shell am force-stop "$PKG"; sleep 3
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 18
 
 # 2. declare a bot game: the gate must allow it and enable Start
 tap_re "A bot game" || fail "could not tap the bot game chip"
 sleep 2; shot l_declared; texts l_declared
-grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the fair-play gate did not allow a bot game"
+grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the gate or the overlay permission is still blocking a bot game"
+grep -qi "Allow drawing over other apps" "$OUT/l_declared_texts.txt" && fail "the overlay permission was still not granted"
 
 # 3. record the panel arriving: the enter animation is 240 ms, so a video is the only honest frame
 adb shell rm -f /sdcard/live_enter.mp4
