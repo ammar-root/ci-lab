@@ -273,8 +273,25 @@ for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 3; shot "l_read_$i"; done
 shot l_over_board; texts l_over_board
 panel_up || fail "the panel vanished over the board"
 
-# 4b. one tap on the compact bar opens the full card
+# 4b. rotation: does the panel come back and keep reading
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1; sleep 4; shot l_landscape; texts l_landscape
+front landscape
+adb shell settings put system user_rotation 0; sleep 4; shot l_portrait; texts l_portrait
+front portrait
+panel_up || fail "the panel did not survive a rotation"
+
+# 4c. generalisation: play a move on the app's own board and see Live follow it
+shot l_before_move
+adb shell input tap 607 1387; sleep 1
+adb shell input tap 607 1117; sleep 2
+for i in 1 2 3 4 5 6; do sleep 3; shot "l_move_$i"; done
+shot l_after_move
+panel_up || fail "the panel vanished when the board changed"
+
+# 4d. and does it keep showing the best move once the card is opened over the board
 adb shell input tap 700 300; sleep 3; shot l_expanded; texts l_expanded
+sleep 4; shot l_expanded_read; texts l_expanded_read
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
 
