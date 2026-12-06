@@ -371,6 +371,8 @@ if grep -q "opened in the system browser" "$OUT/signin_log.txt"; then
 else
   echo "note: no browser on this image, the in-app screen is the fallback (see browsers.txt)" | tee -a "$OUT/failures.txt"
 fi
+adb logcat -d -s ChessisLive > "$OUT/read_log.txt" 2>&1
+cat "$OUT/read_log.txt"
 adb shell input keyevent 4; sleep 2
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 5
 open_online_drawer && tap_row "Online"; sleep 6
