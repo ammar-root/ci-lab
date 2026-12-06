@@ -89,18 +89,33 @@ adb root > /dev/null 2>&1; sleep 3; adb shell id > "$OUT/root.txt" 2>&1
 adb logcat -c; adb logcat -b crash -c
 onboard
 
-# 1. the app as it ships: its own dark skin, on the board and in the drawer
-shot glass_off_board; texts glass_off_board
-tap_id btnOpenLeftMenu off_drawer; sleep 5; shot glass_off_drawer; texts glass_off_drawer
-adb shell input keyevent 4; sleep 3
+# 0. the app launches with the drawer open: close it so the board shot really is the board
+texts state_start
+for i in 1 2 3; do
+  grep -q "Games Archive" "$OUT/state_start_texts.txt" || break
+  adb shell input keyevent 4; sleep 3; texts state_start
+done
+grep -q "Games Archive" "$OUT/state_start_texts.txt" && fail "the drawer would not close, so no board shot"
 
-# 2. our Liquid Glass skin, applied by our code at process start
+# 1. the app as it ships: its own dark skin on the board, then the drawer
+shot glass_off_board; texts glass_off_board
+tap_id btnOpenLeftMenu off_drawer; sleep 5; texts off_drawer
+grep -q "Games Archive" "$OUT/off_drawer_texts.txt" || fail "the drawer did not open for the reference shot"
+shot glass_off_drawer
+adb shell input keyevent 4; sleep 3; texts off_closed
+grep -q "Games Archive" "$OUT/off_closed_texts.txt" && fail "the drawer stayed open after back"
+
+# 2. our Liquid Glass skin, applied by our code at process start and on every layout pass
 set_skin liquidglass
+texts state_glass
+grep -q "Games Archive" "$OUT/state_glass_texts.txt" && { adb shell input keyevent 4; sleep 3; }
 shot glass_board; texts glass_board
-tap_id btnOpenLeftMenu glass_drawer; sleep 5; shot glass_drawer; texts glass_drawer
-tap_id nav_settings glass_settings; sleep 5; shot glass_settings; texts glass_settings
-adb shell input keyevent 4; sleep 2
-adb shell input keyevent 4; sleep 3
+tap_id btnOpenLeftMenu glass_drawer; sleep 5; texts glass_drawer
+grep -q "Games Archive" "$OUT/glass_drawer_texts.txt" || fail "the drawer did not open under the skin"
+shot glass_drawer
+tap_re "Settings" || fail "no Settings row in the drawer"
+sleep 6; shot glass_settings; texts glass_settings
+grep -q "Board & pieces" "$OUT/glass_settings_texts.txt" || fail "Settings did not open"
 
 # 3. our code's own log
 adb logcat -d > "$OUT/logcat_all.txt" 2>&1
