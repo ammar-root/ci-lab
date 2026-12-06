@@ -116,6 +116,7 @@ close_drawer() {
 }
 
 
+anims() { adb shell settings put global animator_duration_scale "$1"; }
 front() { adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity" | head -2 > "$OUT/front_$1.txt"; echo "-- front $1 --"; cat "$OUT/front_$1.txt"; }
 open_live() {
   local i
@@ -201,6 +202,24 @@ fi
 adb shell am force-stop "$PKG"; sleep 3
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 18
 
+# 0c. the app's own board at the start position, whole and clean: the template pack is learned from
+#     this frame, exactly the way the module's own learn() builds one.
+ensure_board
+close_drawer
+sleep 2; shot l_board_clean; texts l_board_clean
+front board_clean
+adb logcat -d -s LiveWiring > "$OUT/live_boot.txt" 2>&1
+convert "$OUT/l_board_clean.png" -resize '1440x1440>' -depth 8 -write "$OUT/board.rgb" -format "%w %h" info: > "$OUT/board_dims.txt" 2>/dev/null
+python3 tool/catp.py "$OUT/board.rgb" $(cat "$OUT/board_dims.txt") "$OUT/learned.catp" >> "$OUT/catp.log" 2>&1
+cat "$OUT/catp.log"
+[ -s "$OUT/learned.catp" ] || fail "the piece-template pack was not built from the board screenshot"
+adb shell mkdir -p "/data/data/$PKG/files/chessis_live" >> "$OUT/catp.log" 2>&1
+adb push "$OUT/learned.catp" "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
+adb shell chown "$APPUID:$APPUID" "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
+adb shell chmod 600 "/data/data/$PKG/files/chessis_live/learned.catp" >> "$OUT/catp.log" 2>&1
+adb shell ls -l "/data/data/$PKG/files/chessis_live/" >> "$OUT/catp.log" 2>&1
+tail -4 "$OUT/catp.log"
+
 # 1. the drawer carries the Live row, and it opens Live
 ensure_board
 open_drawer
@@ -225,9 +244,11 @@ sleep 1; shot l_declared; texts l_declared
 grep -qi "Live is ready" "$OUT/l_declared_texts.txt" || fail "the gate or the overlay permission is still blocking a bot game"
 grep -qi "Allow drawing over other apps" "$OUT/l_declared_texts.txt" && fail "the overlay permission was still not granted"
 
-# 3. record the entry: the panel's enter animation is 240 ms, so a video is the only honest frame
+# 3. the panel arriving, filmed: the emulator boots with every animation scale at 0, so the
+#    device's own animator scale is raised to 10 and the real 240 ms enter becomes visible frame by frame.
+anims 10
 adb shell rm -f /sdcard/live_enter.mp4
-adb shell screenrecord --bit-rate 12000000 --time-limit 40 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
+adb shell screenrecord --bit-rate 12000000 --time-limit 60 /sdcard/live_enter.mp4 > /dev/null 2>&1 &
 REC=$!
 sleep 2
 shot l_before_start; texts l_before_start
@@ -235,20 +256,24 @@ tap_retry "Start Live" || fail "could not tap Start Live"
 sleep 4; shot l_consent; texts l_consent
 front consent
 tap_retry "Start now|START NOW|Start casting|ابدأ الآن" || tap_retry "Start|Allow|OK" || fail "no capture consent button"
-sleep 5; shot l_after_consent; texts l_after_consent
+for i in 1 2 3 4 5 6 7 8 9 10; do shot "m_enter_$i"; sleep 0.3; done
 front consent_done
 panel_up || fail "the overlay service did not start"
+anims 1
 
-# 4. the panel over the app's own board: leave the entry screen, then a burst of frames
+# 4. the panel must read the app's own board and suggest a move over it
 adb shell input keyevent 4; sleep 3
-ensure_board; sleep 2
-front board
-for i in 1 2 3 4 5 6 7 8; do shot "l_panel_$i"; sleep 0.3; done
+ensure_board
+close_drawer
+sleep 2; shot l_over_board_0; texts l_over_board_0; front board
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sleep 3; shot "l_read_$i"; done
+shot l_over_board; texts l_over_board
+panel_up || fail "the panel vanished over the board"
+
+# 4b. one tap on the compact bar opens the full card
+adb shell input tap 456 170; sleep 3; shot l_expanded; texts l_expanded
 wait $REC 2>/dev/null
 adb pull /sdcard/live_enter.mp4 "$OUT/live_enter.mp4" >> "$OUT/pull.log" 2>&1
-shot l_panel; texts l_panel
-panel_up || fail "the panel vanished over the board"
-shot l_over_board; texts l_over_board
 
 adb shell input keyevent 3; sleep 4
 shot l_home; texts l_home
@@ -267,12 +292,13 @@ panel_up || fail "the panel did not come back after the shade"
 # 7. the module said it installed, the engine ran, and nothing crashed
 adb logcat -d -s LiveWiring LiveActivity OverlayService LiveSession UciProcessEngine > "$OUT/live_log.txt" 2>&1
 adb logcat -d | grep -iE "LiveWiring|live installed|uciok|engine:|OverlayService|LiveSession" >> "$OUT/live_log.txt" 2>&1
-grep -q "live installed" "$OUT/live_log.txt" || fail "LiveWiring.install did not run"
+grep -q "live installed" "$OUT/live_log.txt" "$OUT/live_boot.txt" || fail "LiveWiring.install did not run"
 grep -qi "uciok\|engine:" "$OUT/live_log.txt" || echo "note: no engine line in the log" | tee -a "$OUT/failures.txt"
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
 if grep -q 'FATAL EXCEPTION' "$OUT/crash_final.txt"; then echo "APP CRASHED"; grep -m5 'FATAL EXCEPTION\|Caused by' "$OUT/crash_final.txt"; exit 1; fi
-for f in l_drawer l_entry l_declared l_panel l_over_board l_home l_back l_shade l_after_shade; do [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"; done
+for f in l_board_clean l_drawer l_entry l_declared l_over_board l_expanded l_home l_back l_shade l_after_shade; do [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"; done
 [ -s "$OUT/live_enter.mp4" ] || fail "the enter-animation video is missing"
+[ -s "$OUT/learned.catp" ] || fail "the template pack is missing"
 echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
 if [ "$FAIL" != "0" ]; then echo "RUN INVALID: see failures.txt"; exit 1; fi
 echo "RUN OK: Live opened from the drawer, the gate allowed a bot game, the panel is up over the board, survives background and the shade, and the whole entry was recorded"
