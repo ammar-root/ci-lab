@@ -121,8 +121,8 @@ close_drawer() {
   local tag="$1" i
   for i in 1 2 3; do
     drawer_open "chk_$tag" || return 0
-    adb shell input keyevent 4; sleep 3
-    dismiss_exit "chk_$tag"
+    # the drawer is 735 of 1080 wide: tap the scrim well clear of it, never a row
+    adb shell input tap 900 1300; sleep 3
   done
   drawer_open "chk_$tag" && { fail "the drawer would not close ($tag)"; return 1; }
   return 0
