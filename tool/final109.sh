@@ -4,7 +4,8 @@
 OUT="$PWD/out"; mkdir -p "$OUT"
 PKG=com.stealth.chessassistant
 HOST=$PKG.MainActivity
-ORIG=priv/ChessHelper.apk
+ORIG=$(find priv -name "ChessHelper.apk" | head -1)
+[ -n "$ORIG" ] || { echo "original apk not in the private clone"; find priv -maxdepth 2 -name "*.apk" | head -5; exit 1; }
 D="$(dirname "$0")"
 sha256sum "$ORIG" > "$OUT/apk_sha256.txt"
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "$1"; python3 "$D/ui_texts.py" "$1" > "$1.txt" 2>/dev/null; }
