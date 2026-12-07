@@ -5,7 +5,7 @@
 OUT="$PWD/out"; mkdir -p "$OUT"
 PKG=${APP_PACKAGE:?}; APK=priv/${APK_PATH:?}
 D="$(dirname "$0")"
-ROW='السمة العامة'
+ROW='General theme'
 sha256sum "$APK" > "$OUT/apk_sha256.txt"
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "$1"; python3 "$D/ui_texts.py" "$1" > "$1.txt" 2>/dev/null; }
 pair() { adb exec-out screencap -p > "$1.png"; dump "$1.xml"; }
