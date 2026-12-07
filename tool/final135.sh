@@ -79,8 +79,9 @@ if grep -q "$ROW" "$OUT/68_board_final.xml.txt"; then
   echo "ROW PRESENT"
   tapr "$OUT/68_board_final.xml.txt" "$ROW" && sleep 7 && pair "$OUT/70_theme_from_row"
 else
-  echo "ROW ABSENT"
+  echo "ROW ABSENT"; exit 1
 fi
+grep -q 'Themes' "$OUT/70_theme_from_row.xml.txt" || { echo "THEMES SCREEN NOT UP"; cat "$OUT/70_theme_from_row.xml.txt"; exit 1; }
 adb shell dumpsys activity top > "$OUT/75_viewtree.txt" 2>&1
 grep -nE "Preference|recycler_view|Fragment\{" "$OUT/75_viewtree.txt" | head -20 > "$OUT/76_hosts.txt"
 adb logcat -d -s ChessisSettingsRow:V Skins:V Players:V '*:S' | tail -40 > "$OUT/85_log.txt" 2>&1
