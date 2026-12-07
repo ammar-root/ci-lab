@@ -44,6 +44,11 @@ adb shell ls -l /data/data/$PKG/files 2>/dev/null | tee "$OUT/private_files_afte
 # the engine directory itself: which networks the first launch actually fetched, and how big
 adb shell ls -l /data/data/$PKG/files/engine 2>/dev/null | tee "$OUT/engine_files_after.txt"
 adb shell du -sk /data/data/$PKG/files/engine 2>/dev/null | tee "$OUT/engine_dir_size.txt"
+# every preference the app wrote, so the engine choice key is read rather than guessed
+adb shell ls -l /data/data/$PKG/shared_prefs 2>/dev/null | tee "$OUT/prefs_list.txt"
+for f in $(adb shell ls /data/data/$PKG/shared_prefs 2>/dev/null | tr -d '\r'); do
+  echo "== $f"; adb shell cat "/data/data/$PKG/shared_prefs/$f" 2>/dev/null
+done | tee "$OUT/prefs_dump.txt"
 sleep 25
 dump "$OUT/41_later.xml"; shot "$OUT/41_later.png"
 adb pull /sdcard/Android/data/$PKG/files/engine.trace "$OUT/engine.trace" > "$OUT/pull_trace.log" 2>&1
