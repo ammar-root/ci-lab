@@ -58,12 +58,12 @@ sleep 25
 clear_sheet
 adb shell ping -c 1 -W 3 lichess.org > "$OUT/150_ping.txt" 2>&1
 adb logcat -c
-adb shell am start -n "$PKG/.online.OnlineLobbyActivity" --es profile german11 >/dev/null 2>&1
+adb shell am start -n "$PKG/.online.OnlineLobbyActivity" --es profile german11 --es fixture >/dev/null 2>&1
 sleep 16
 pair "$OUT/151_profile_en"
 adb shell am force-stop "$PKG"; sleep 2
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1; sleep 8
-adb shell am start -n "$PKG/.online.OnlineLobbyActivity" --es profile german11 --es lang ar >/dev/null 2>&1
+adb shell am start -n "$PKG/.online.OnlineLobbyActivity" --es profile german11 --es lang ar --es fixture >/dev/null 2>&1
 sleep 16
 pair "$OUT/152_profile_ar"
 adb logcat -d | grep -E "ChessisOnlineLobby|ChessisOnlineGame|FATAL" | tail -40 > "$OUT/153_log.txt"
