@@ -21,7 +21,7 @@ adb uninstall "$PKG" >/dev/null 2>&1
 timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1
 grep -q Success "$OUT/install.log" || { cat "$OUT/install.log"; exit 1; }
 
-adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" --es ammar.skin "$1" >/dev/null 2>&1
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 12
 pair "$OUT/89_home"
 tapf "$OUT/89_home.xml" '^Close$'; sleep 3
@@ -89,7 +89,7 @@ drawer_open() {
   return 1
 }
 
-adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" --es ammar.skin "$1" >/dev/null 2>&1
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 12
 dismiss_anr
 clear_dialogs
@@ -101,7 +101,7 @@ for s in $SKINS; do
   settheme "$s"
   adb shell am force-stop "$PKG" >/dev/null 2>&1
   sleep 1
-  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" --es ammar.skin "$1" >/dev/null 2>&1
+  adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" --es ammar.skin "$s" >/dev/null 2>&1
   sleep 7
   drawer_open
   pair "$OUT/T_$s"
