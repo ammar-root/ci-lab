@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Cut one light and one dark square out of each board preview frame the app drew.
 
-The picker's preview carries pieces, a move arrow and a couple of tinted squares, so a square is
-only used when it is nearly free of piece pixels and its colour is the closest to the median of all
-squares of its own kind: the tinted squares and the ones under pieces fall away.
+The preview carries pieces, a move arrow and tinted squares. A square is scored by how flat it is
+(its own colour spread) and only squares whose colour is close to the middle colour of their kind
+are considered, so a piece or a blue highlight can never become the board's texture.
 """
 import glob, os, sys
 from PIL import Image
@@ -39,18 +39,12 @@ def board_rows(im):
     return start, end
 
 
-def piece_like(p):
-    # the app's pieces are neutral: near-black or near-white with no colour in them, so a board
-    # square's own dark brown or dark green is not mistaken for a piece
-    lo, hi = min(p), max(p)
-    s = sum(p)
-    return (hi - lo) < 30 and (s < 330 or s > 650)
-
-
-def mean_of(box):
+def stats(box):
     px = list(box.getdata())
     n = float(len(px))
-    return tuple(sum(p[i] for p in px) / n for i in range(3))
+    mean = [sum(p[i] for p in px) / n for i in range(3)]
+    spread = sum(abs(p[i] - mean[i]) for p in px for i in range(3)) / (3.0 * n)
+    return mean, spread
 
 
 def dist(a, b):
@@ -60,37 +54,34 @@ def dist(a, b):
 def pick_squares(im, top, bottom):
     w = im.size[0]
     sq = (bottom - top) / 8.0
-    cands = {0: [], 1: []}
+    groups = {0: [], 1: []}
     for row in range(8):
         for col in range(8):
-            x1 = int(col * w / 8.0 + w / 8.0 * 0.3)
-            x2 = int(col * w / 8.0 + w / 8.0 * 0.7)
-            y1 = int(top + row * sq + sq * 0.3)
-            y2 = int(top + row * sq + sq * 0.7)
+            x1 = int(col * w / 8.0 + w / 8.0 * 0.25)
+            x2 = int(col * w / 8.0 + w / 8.0 * 0.75)
+            y1 = int(top + row * sq + sq * 0.25)
+            y2 = int(top + row * sq + sq * 0.75)
             inner = im.crop((x1, y1, x2, y2))
-            px = list(inner.getdata())
-            bad = sum(1 for p in px if piece_like(p)) / float(len(px))
-            if bad > 0.06:
-                continue
-            cands[(row + col) % 2].append((mean_of(inner), row, col, bad))
+            mean, spread = stats(inner)
+            groups[(row + col) % 2].append((mean, spread, row, col))
     chosen = {}
     for parity in (0, 1):
-        group = cands[parity]
-        if not group:
-            return None
-        chans = sorted(c[0][i] for c in group for i in (0,)) if False else None
+        group = groups[parity]
         med = []
         for i in range(3):
-            vals = sorted(c[0][i] for c in group)
+            vals = sorted(g[0][i] for g in group)
             med.append(vals[len(vals) // 2])
         med = tuple(med)
-        best = min(group, key=lambda c: dist(c[0], med))
-        x1 = int(best[2] * w / 8.0 + w / 8.0 * 0.12)
-        x2 = int(best[2] * w / 8.0 + w / 8.0 * 0.88)
-        y1 = int(top + best[1] * sq + sq * 0.12)
-        y2 = int(top + best[1] * sq + sq * 0.88)
+        near = [g for g in group if dist(g[0], med) <= 45]
+        if not near:
+            near = sorted(group, key=lambda g: dist(g[0], med))[:3]
+        best = min(near, key=lambda g: g[1])
+        x1 = int(best[3] * w / 8.0 + w / 8.0 * 0.12)
+        x2 = int(best[3] * w / 8.0 + w / 8.0 * 0.88)
+        y1 = int(top + best[2] * sq + sq * 0.12)
+        y2 = int(top + best[2] * sq + sq * 0.88)
         chosen[parity] = (im.crop((x1, y1, x2, y2)).resize((128, 128), Image.LANCZOS),
-                          best[0], (best[1], best[2]))
+                          best[0], best[1], (best[2], best[3]))
     return chosen
 
 
@@ -105,9 +96,6 @@ def main(frames_dir, out_dir):
             print('%-14s board not found (top=%d bottom=%d)' % (name, top, bottom))
             continue
         squares = pick_squares(im, top, bottom)
-        if squares is None:
-            print('%-14s no clean square of one kind' % name)
-            continue
         crops = {0: squares[0][0], 1: squares[1][0]}
         bright = {k: sum(c.convert('L').getdata()) for k, c in crops.items()}
         light_key = 0 if bright[0] >= bright[1] else 1
@@ -115,12 +103,12 @@ def main(frames_dir, out_dir):
         light, dark = crops[light_key], crops[dark_key]
         light.save(os.path.join(out_dir, '%s_light.png' % name))
         dark.save(os.path.join(out_dir, '%s_dark.png' % name))
-        lm = mean_of(light)
-        dm = mean_of(dark)
-        print('%-14s rows %d..%d  light #%02X%02X%02X (r%dc%d)  dark #%02X%02X%02X (r%dc%d)' % (
-            name, top, bottom, int(lm[0]), int(lm[1]), int(lm[2]), squares[light_key][2][0],
-            squares[light_key][2][1], int(dm[0]), int(dm[1]), int(dm[2]),
-            squares[dark_key][2][0], squares[dark_key][2][1]))
+        lm, dm = squares[light_key][1], squares[dark_key][1]
+        print('%-14s light #%02X%02X%02X (spread %.1f, r%dc%d)  dark #%02X%02X%02X (spread %.1f, r%dc%d)' % (
+            name, int(lm[0]), int(lm[1]), int(lm[2]), squares[light_key][2],
+            squares[light_key][3][0], squares[light_key][3][1],
+            int(dm[0]), int(dm[1]), int(dm[2]), squares[dark_key][2],
+            squares[dark_key][3][0], squares[dark_key][3][1]))
 
 
 if __name__ == '__main__':

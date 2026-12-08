@@ -97,4 +97,4 @@ tapf "$OUT/50_result_en.xml" 'Game Review' || adb shell input tap 540 2230
 sleep 4; pair "$OUT/52_review_a"
 sleep 8; pair "$OUT/53_review_b"
 sleep 15; pair "$OUT/54_review_c"
-adb logcat -d | grep -E "report: handed|report handoff|FATAL|AndroidRuntime.*chessis" | head -8 | tee "$OUT/71_handoff.txt"
+adb logcat -d | grep -E "ChessisOnlineGame|FATAL|AndroidRuntime" | grep -iE "report|FATAL|Runtime" | head -12 | tee "$OUT/71_handoff.txt"
