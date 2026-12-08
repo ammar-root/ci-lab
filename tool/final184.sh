@@ -102,13 +102,13 @@ shots() {
 
 echo "== as shipped"
 shots a_dark
-adb logcat -d | grep -E 'OnlineTheme' | tail -6 > "$OUT/a_log.txt"; cat "$OUT/a_log.txt"
+adb logcat -d -s OnlineTheme:* | tail -40 > "$OUT/a_log.txt"; cat "$OUT/a_log.txt"
 
 for T in Light Wooden Dark; do
   echo "== theme: $T"
   if walk_theme "$T"; then
     shots "b_$T"
-    adb logcat -d | grep -E 'OnlineTheme' | tail -8 > "$OUT/b_${T}_log.txt"
+    adb logcat -d -s OnlineTheme:* | tail -40 > "$OUT/b_${T}_log.txt"
     cat "$OUT/b_${T}_log.txt"
   else
     echo "could not set $T"
