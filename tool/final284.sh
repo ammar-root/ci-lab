@@ -1,6 +1,7 @@
 #!/bin/bash
-# final284: the Live move-source strip. Opens Live in English and in Arabic, photographs the strip,
-# taps a bot chip, Maia and the engine, swipes the strip sideways, and pulls the engine's own log
+# final284: the Live move-source strip and the engine answering. Opens Live in English and in
+# Arabic, presses the board's own Analyse button, photographs the result, then works the strip:
+# scrolls it, picks a bot, picks Maia, comes back to the engine, and pulls the app's own engine log
 # file off the device. Nothing here decides whether the moves are right; it shows what is on screen.
 OUT="$PWD/out"; mkdir -p "$OUT"
 PKG=${APP_PACKAGE:?}; APK=priv/${APK_PATH:?}
@@ -31,6 +32,14 @@ adb root >/dev/null 2>&1; sleep 3
 adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1
 adb shell svc power stayon true >/dev/null 2>&1
 
+{
+  echo "== emulator ABI"
+  adb shell getprop ro.product.cpu.abi
+  adb shell getprop ro.product.cpu.abilist
+  adb shell getprop ro.build.version.sdk
+} > "$OUT/abis.txt" 2>&1
+cat "$OUT/abis.txt"
+
 adb uninstall "$PKG" >/dev/null 2>&1
 timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1
 grep -q Success "$OUT/install.log" || { cat "$OUT/install.log"; exit 1; }
@@ -48,13 +57,21 @@ open_live() {
 for L in en ar; do
   open_live "$L"
   pair "$OUT/30_live_$L"
-  adb shell input swipe 540 1700 540 800 350; sleep 3
-  pair "$OUT/31_source_$L"
-  # the strip: swipe sideways inside it so the far chips (Maia) come into view
-  adb shell input swipe 900 1300 200 1300 350; sleep 3
-  pair "$OUT/32_strip_scrolled_$L"
-  tapf "$OUT/32_strip_scrolled_$L.xml" 'Maia' && { sleep 6; pair "$OUT/33_maia_$L"; }
-  tapf "$OUT/33_maia_$L.xml" 'Engine' && { sleep 6; pair "$OUT/34_engine_$L"; }
+  # the board card's own Analyse button carries the play glyph, so it is the only node that starts with it
+  tapf "$OUT/30_live_$L.xml" '^▶' && { sleep 25; pair "$OUT/31_analyse_$L"; }
+  # scroll down to the source strip
+  adb shell input swipe 540 1700 540 900 350; sleep 3
+  pair "$OUT/32_source_$L"
+  tapf "$OUT/32_source_$L.xml" 'Kanya' && { sleep 14; pair "$OUT/33_bot_$L"; }
+  # the strip scrolls sideways; the far end holds Maia
+  adb shell input swipe 950 1200 150 1200 400; sleep 2
+  adb shell input swipe 950 1200 150 1200 400; sleep 3
+  pair "$OUT/34_strip_end_$L"
+  tapf "$OUT/34_strip_end_$L.xml" 'Maia' && { sleep 14; pair "$OUT/35_maia_$L"; }
+  adb shell input swipe 150 1200 950 1200 400; sleep 2
+  adb shell input swipe 150 1200 950 1200 400; sleep 3
+  pair "$OUT/36_strip_start_$L"
+  tapf "$OUT/36_strip_start_$L.xml" '^(Engine|المحرك)$' && { sleep 14; pair "$OUT/37_engine_$L"; }
 done
 
 echo "== engine log file, internal"
@@ -65,6 +82,6 @@ adb shell cat "/sdcard/Android/data/$PKG/files/engine_log.txt" > "$OUT/engine_lo
 cat "$OUT/engine_log_ext.txt"
 
 adb logcat -d > "$OUT/logcat_full.txt" 2>&1
-grep -iE "sacrifice|engine|stockfish|sf19|lc0|maia|exec format|cannot execute|linker|dlopen|avc: denied" "$OUT/logcat_full.txt" | tail -160 > "$OUT/logcat_engine.txt"
+grep -E "EngineFeed|ChessisLiveVision|lc0|maia|MAIA_" "$OUT/logcat_full.txt" | tail -160 > "$OUT/logcat_engine.txt"
 echo "== engine logcat"
 cat "$OUT/logcat_engine.txt"
