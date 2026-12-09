@@ -69,13 +69,28 @@ adb logcat -c; adb logcat -b crash -c
 onboard
 shot home
 
+# back to the board first: onboarding can leave the app on a bot challenge card
+ensure_board() {
+  local i
+  for i in 1 2 3 4 5 6; do
+    texts pre
+    grep -q "Engine Paused" "$OUT/pre_texts.txt" && { echo "on the analysis board"; return 0; }
+    tap_id ibBackArrow pre && { sleep 3; continue; }
+    tap_re "ANALYZE A GAME INSTEAD|Analyze a game instead" && { sleep 4; continue; }
+    adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > /dev/null 2>&1; sleep 6
+  done
+  fail "could not reach the analysis board"; return 1
+}
+ensure_board
+
 # the drawer, then Online
-for i in 1 2 3; do
+for i in 1 2 3 4; do
   texts chk
-  grep -q "Online" "$OUT/chk_texts.txt" && break
+  grep -qE "^Online" "$OUT/chk_texts.txt" && break
   tap_id btnOpenLeftMenu chk; sleep 5
 done
-tap_re "^Online$" || fail "no Online row in the drawer"
+texts chk
+tap_re "^Online" || fail "no Online row in the drawer"
 sleep 10; shot online; texts online
 
 # his own profile: the account name on the Online screen opens it
