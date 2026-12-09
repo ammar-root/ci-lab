@@ -112,6 +112,7 @@ for s in liquidglass; do
   sleep 3; shot "board_$s"
   adb shell input tap 96 2205; sleep 4
   shot "drawer_$s"; texts "drawer_$s"
+  sleep 3; shot "drawer_${s}_b"
   # if the drawer did not open, clear whatever is on top and try once more
   if ! grep -qaE "Themes|Play Settings|Settings" "$OUT/drawer_${s}_texts.txt"; then
     echo "drawer did not open on $s, clearing and retrying"
@@ -125,7 +126,7 @@ done
 adb logcat -d > "$OUT/logcat_all.txt" 2>&1
 adb logcat -d -b crash > "$OUT/crash_final.txt" 2>&1
 echo "--- header mark lines ---"; grep -a "header mark\|header styled" "$OUT/logcat_all.txt" | tail -4
-for f in board_liquidglass drawer_liquidglass; do [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"; done
+for f in board_liquidglass drawer_liquidglass drawer_liquidglass_b; do [ -s "$OUT/$f.png" ] || fail "screenshot $f.png is missing"; done
 for s in liquidglass; do grep -qaE "Themes|Play Settings" "$OUT/drawer_${s}_texts.txt" || fail "drawer not open on $s"; done
 echo "--- failures ---"; cat "$OUT/failures.txt" 2>/dev/null
 echo "RUN OK"
