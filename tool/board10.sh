@@ -85,7 +85,7 @@ sleep 20
 settle_first_run
 sleep 2
 
-adb shell am start -n "$PKG/com.chessimprovement.chessis.online.OnlineGameActivity" --es preview opera >/dev/null 2>&1
+adb shell am start -n "$PKG/com.chessimprovement.chessis.online.OnlineGameActivity" --es preview game >/dev/null 2>&1
 sleep 8
 # the analysis engine's notification prompt lands over the board; clear it before any shot
 uidump pre
