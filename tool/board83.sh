@@ -19,6 +19,7 @@ for i in $(seq 1 40); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null |
 adb root > /dev/null 2>&1; sleep 3
 adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1
 adb uninstall "$PKG" >/dev/null 2>&1
+echo "--- apk under test:"; sha256sum "$APK" | tee "$OUT/apk_sha.txt"
 timeout 300 adb install -r "$APK" > "$OUT/install.log" 2>&1
 grep -q Success "$OUT/install.log" || { echo "INSTALL FAILED"; cat "$OUT/install.log"; exit 1; }
 adb logcat -c; adb logcat -b crash -c
