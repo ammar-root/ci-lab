@@ -55,7 +55,10 @@ sleep 12
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 10
 settle
-sleep 6
+# The engine must have returned before the picture is worth taking: the frame has to carry the eval,
+# the best line and the arrow together, not a card that still says Thinking.
+sleep 35
+settle
 shot "bubble_closed_a"
 sleep 8
 shot "bubble_closed_b"
