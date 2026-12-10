@@ -69,6 +69,6 @@ adb shell input tap 992 190
 sleep 3
 shot "bubble_again"
 
-echo "--- panel lines:"; adb logcat -d 2>/dev/null | grep -aiE "ChessisLive: read|OverlayPanel|panel mode|ChessisBoardScanner" | tail -12
+echo "--- panel lines:"; adb logcat -d 2>/dev/null | grep -aiE "ChessisLive: read|ChessisOnnx|OverlayPanel|panel mode|ChessisBoardScanner" | tail -12
 echo "--- crashes:"; adb logcat -d 2>/dev/null | grep -aE "FATAL EXCEPTION|AndroidRuntime: " | head -6
 echo "RUN OK"
