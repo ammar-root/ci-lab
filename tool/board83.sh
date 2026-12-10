@@ -55,11 +55,15 @@ sleep 12
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 10
 settle
-# The app's board-style sheet comes back on this screen and the uiautomator dump often shows the
-# previous screen, so the sheet's own CONTINUE is tapped unconditionally as well as detected. A tap
-# on empty space here lands on nothing.
-for i in 1 2 3; do adb shell input tap 540 2235; sleep 4; done
-settle
+# The board-style sheet comes back on this screen. It is only tapped when a dump actually names it:
+# an unconditional tap here lands on the board and opens the app's "What's your level?" sheet.
+for i in $(seq 1 10); do
+  uidump "b$i"
+  if grep -q "Pick your board style" "$OUT/b${i}_texts.txt" 2>/dev/null; then
+    adb shell input tap 540 2235; sleep 5; settle; break
+  fi
+  sleep 3
+done
 # The engine must have returned before the picture is worth taking: the frame has to carry the eval,
 # the best line and the arrow together, not a card that still says Thinking.
 sleep 35
@@ -78,6 +82,6 @@ adb shell input tap 992 190
 sleep 3
 shot "bubble_again"
 
-echo "--- panel lines:"; adb logcat -d 2>/dev/null | grep -aiE "ChessisLive: read|ChessisLive: answered|ChessisOnnx|OverlayPanel|panel mode|ChessisBoardScanner" | tail -12
+echo "--- panel lines:"; adb logcat -d 2>/dev/null | grep -aiE "ChessisLive: read|ChessisLive: answered|ChessisOnnx|window scan|OverlayPanel|panel mode|ChessisBoardScanner" | tail -12
 echo "--- crashes:"; adb logcat -d 2>/dev/null | grep -aE "FATAL EXCEPTION|AndroidRuntime: " | head -6
 echo "RUN OK"
