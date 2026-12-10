@@ -65,6 +65,9 @@ shot "panel_over_live"
 # bring the app's own board back in front; the overlay stays on top of it
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 10
+# the board-style sheet comes back with the board; answer it before judging the frame
+settle
+sleep 4
 shot "panel_over_board_a"
 sleep 8
 shot "panel_over_board_b"
