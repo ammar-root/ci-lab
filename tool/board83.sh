@@ -55,15 +55,23 @@ sleep 12
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 10
 settle
-# The board-style sheet comes back on this screen. It is only tapped when a dump actually names it:
-# an unconditional tap here lands on the board and opens the app's "What's your level?" sheet.
+# The app's board-style sheet is a fresh-install step, so it is answered here and not in the app.
+# uiautomator dumps go stale on this screen, so the button is looked for in the pixels instead: the
+# raw screencap is RGBA after a 12-byte header, and the sheet's CONTINUE is a saturated blue.
+continue_visible() {
+  adb exec-out screencap > "$OUT/raw.bin" 2>/dev/null || return 1
+  local px
+  px=$(dd if="$OUT/raw.bin" bs=1 skip=9655332 count=4 2>/dev/null | od -An -tu1)
+  set -- $px
+  [ $# -ge 3 ] || return 1
+  [ "$3" -gt 140 ] && [ $(( $3 - $1 )) -gt 50 ]
+}
 for i in $(seq 1 10); do
-  uidump "b$i"
-  if grep -q "Pick your board style" "$OUT/b${i}_texts.txt" 2>/dev/null; then
-    adb shell input tap 540 2235; sleep 5; settle; break
-  fi
-  sleep 3
+  continue_visible || break
+  adb shell input tap 540 2235
+  sleep 5
 done
+settle
 # The engine must have returned before the picture is worth taking: the frame has to carry the eval,
 # the best line and the arrow together, not a card that still says Thinking.
 sleep 35
