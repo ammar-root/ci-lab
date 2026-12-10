@@ -55,6 +55,11 @@ sleep 12
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1
 sleep 10
 settle
+# The app's board-style sheet comes back on this screen and the uiautomator dump often shows the
+# previous screen, so the sheet's own CONTINUE is tapped unconditionally as well as detected. A tap
+# on empty space here lands on nothing.
+for i in 1 2 3; do adb shell input tap 540 2235; sleep 4; done
+settle
 # The engine must have returned before the picture is worth taking: the frame has to carry the eval,
 # the best line and the arrow together, not a card that still says Thinking.
 sleep 35
