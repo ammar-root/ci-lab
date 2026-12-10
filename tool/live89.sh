@@ -25,7 +25,7 @@ except Exception: sys.exit(1)
 for line in s.splitlines():
     if '|' not in line: continue
     label,box=line.split('|',1)
-    if re.search(pat,label):
+    if re.search(pat,label.strip()):
         m=re.findall(r'\d+',box)
         if len(m)==4:
             print((int(m[0])+int(m[2]))//2, (int(m[1])+int(m[3]))//2); sys.exit(0)
