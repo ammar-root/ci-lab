@@ -27,6 +27,12 @@ jobs:
           GH_TOKEN: ${{ secrets.SRC_TOKEN }}
           SRC_REPO: ${{ secrets.SRC_REPO }}
         run: git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${SRC_REPO}.git" priv
+      - name: Fetch the app build (release asset)
+        env:
+          GH_TOKEN: ${{ secrets.SRC_TOKEN }}
+          SRC_REPO: ${{ secrets.SRC_REPO }}
+          APK_PATH: ${{ secrets.APK_PATH }}
+        run: bash tool/fetch_apk.sh priv
       - name: Emulator test
         uses: reactivecircus/android-emulator-runner@v2
         env:
