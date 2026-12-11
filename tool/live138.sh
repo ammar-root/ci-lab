@@ -20,8 +20,8 @@ adb shell am start -n "$PKG/$PKG.online.OnlineLobbyActivity" > "$OUT/amstart.log
 sleep 25
 shot "01_app_lobby"
 adb logcat -d -v brief > "$OUT/logcat.txt" 2>/dev/null
-grep -E "SAC (DIR|WIDE|GEOM|LOBBY|applied|HIDEFOOT)" "$OUT/logcat.txt" | tail -8 > "$OUT/applied.txt"
-cut -c1-500 "$OUT/applied.txt"
+grep -E "SAC (DIR|WIDE|GEOM|LOBBY|applied|HIDEFOOT|console|loaderror|ua)" "$OUT/logcat.txt" | tail -30 > "$OUT/applied.txt"
+cut -c1-400 "$OUT/applied.txt"
 # the same page, same device, no skin: the system browser
 adb shell am start -a android.intent.action.VIEW -d "https://lichess.org/" > /dev/null 2>&1
 sleep 18
