@@ -1,0 +1,34 @@
+#!/bin/bash
+# live157: our own board-side game screen (no site page), preview game drawn by our code.
+set -u
+OUT="$PWD/out"; mkdir -p "$OUT"
+PKG=${APP_PACKAGE:?}; APK=priv/${APK_PATH:?}
+SDK=${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}
+export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+BT="$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | head -1)"
+EMU="$SDK/emulator/emulator"
+IMG="system-images;android-35;google_apis;x86_64"
+S=emulator-5556
+shot() { adb -s "$S" exec-out screencap -p > "$OUT/$1.png"; }
+yes | "$BT/sdkmanager" --install "$IMG" > "$OUT/sdkinstall.log" 2>&1
+echo no | "$BT/avdmanager" create avd -n api35 -k "$IMG" -d pixel_6 --force > "$OUT/avd.log" 2>&1
+nohup "$EMU" -avd api35 -port 5556 -cores 4 -memory 4096 -no-window -no-audio \
+  -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$OUT/emu35.log" 2>&1 &
+timeout 420 adb -s "$S" wait-for-device || { echo "SECOND_EMULATOR_FAILED"; tail -20 "$OUT/emu35.log"; exit 1; }
+for i in $(seq 1 72); do
+  [ "$(adb -s "$S" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 5; done
+adb -s "$S" shell settings put global hide_error_dialogs 1 >/dev/null 2>&1
+adb -s "$S" uninstall "$PKG" >/dev/null 2>&1
+sha256sum "$APK" | tee "$OUT/apk_sha.txt"
+for i in $(seq 1 4); do timeout 300 adb -s "$S" install -r "$APK" > "$OUT/install.log" 2>&1; grep -q Success "$OUT/install.log" && break; sleep 15; done
+grep -q Success "$OUT/install.log" || { echo "INSTALL FAILED"; exit 1; }
+adb -s "$S" logcat -c
+adb -s "$S" shell am start -n "$PKG/$PKG.online.OnlineGameActivity" --es preview full > "$OUT/amstart.log" 2>&1
+head -3 "$OUT/amstart.log"
+sleep 6;  shot "g1"
+sleep 6;  shot "g2"
+sleep 8;  shot "g3"
+sleep 10; shot "g4"
+adb -s "$S" logcat -d -v brief > "$OUT/logcat.txt" 2>/dev/null
+grep -E "preview|ChessisOnlineGame|Board" "$OUT/logcat.txt" | head -8 | cut -c1-220
+echo "RUN OK"
