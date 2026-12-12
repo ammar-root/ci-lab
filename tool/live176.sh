@@ -98,10 +98,10 @@ grep -q "$PKG" "$OUT/focus_launch.txt" || {
   adb shell dumpsys activity activities | grep -m5 -E "mResumedActivity|topResumedActivity" > "$OUT/activities.txt" 2>/dev/null
 }
 clear_sheets
-# a lingering game or challenge sheet can be up on a fresh launch: close it before the drawer
+# a fresh launch can raise its own "exit the app?" prompt: answer no, then open the drawer
 adb exec-out screencap -p > "$OUT/59_start.png"
-adb shell input tap 954 807; sleep 2
-adb exec-out screencap -p > "$OUT/59b_after_close.png"
+dump_ui "$OUT/59_start.xml"; texts "$OUT/59_start.xml"
+if grep -qi "Exit the App" "$OUT/59_start.xml.txt" 2>/dev/null; then tap_match "$OUT/59_start.xml" '^(NO|لا)$'; sleep 2; fi
 adb shell input swipe 3 900 680 900 250; sleep 3
 dump_ui "$OUT/60_drawer.xml"; texts "$OUT/60_drawer.xml"
 tap_match "$OUT/60_drawer.xml" '^(Online|الأونلاين)$' || tap_match "$OUT/60_drawer.xml" 'Play online'
