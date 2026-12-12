@@ -9,7 +9,7 @@ PKG=${APP_PACKAGE:?}; APK=priv/${APK_PATH:?}
 sha256sum "$APK" > "$OUT/apk_sha.txt"
 FAIL=0
 fail() { echo "PROOF FAILED: $*" | tee -a "$OUT/failures.txt"; FAIL=1; }
-dump_ui() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "$1"; }
+dump_ui() { adb shell rm -f /sdcard/u.xml >/dev/null 2>&1; adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml > "$1" 2>/dev/null; }
 texts() { python3 - "$1" > "$1.txt" <<'PY'
 import re, sys
 x = open(sys.argv[1], encoding='utf-8', errors='replace').read()
@@ -87,7 +87,14 @@ adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/nul
 adb shell am force-stop "$PKG"; sleep 2
 write_prefs ''
 adb logcat -c
-adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1; sleep 16
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" > "$OUT/amstart.log" 2>&1; sleep 18
+focus > "$OUT/focus_launch.txt"
+grep -q "$PKG" "$OUT/focus_launch.txt" || {
+  echo "PROOF FAILED: the app did not come to the front after launch" | tee -a "$OUT/failures.txt"
+  cat "$OUT/amstart.log" >> "$OUT/failures.txt"
+  adb logcat -d -b crash | tail -40 > "$OUT/crash.txt" 2>/dev/null
+  adb shell dumpsys activity activities | grep -m5 -E "mResumedActivity|topResumedActivity" > "$OUT/activities.txt" 2>/dev/null
+}
 clear_sheets
 adb shell input swipe 3 900 680 900 250; sleep 3
 dump_ui "$OUT/60_drawer.xml"; texts "$OUT/60_drawer.xml"
