@@ -20,7 +20,7 @@ sleep 14
 adb shell input tap 1003 186; sleep 5
 adb shell input tap 811 1314; sleep 6
 shot "s1_after_resign_tap"
-adb shell input tap 540 1150; sleep 6
+adb shell input tap 293 2213; sleep 8
 shot "s2_confirm"
 adb shell input tap 291 921; sleep 12
 shot "s3_rematch"
