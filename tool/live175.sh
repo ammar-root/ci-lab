@@ -106,10 +106,12 @@ adb shell input swipe 3 900 680 900 250; sleep 3
 dump_ui "$OUT/40_drawer.xml"; texts "$OUT/40_drawer.xml"
 tap_match "$OUT/40_drawer.xml" '^(Play chess|شطرنج)$' && { sleep 12; dump_ui "$OUT/41_offline.xml"; texts "$OUT/41_offline.xml"; }
 tap_match "$OUT/41_offline.xml" '^(Layla|Diego|Aino|Leni|Nikos|Teo)$' && { sleep 12; dump_ui "$OUT/42_picker.xml"; texts "$OUT/42_picker.xml"; }
-# the challenge sheet arrives a few seconds after the bot is picked: dump again, then accept
-for label in '^(ACCEPT CHALLENGE|ابدأ التحدي)$' '^(Play|Play game|ابدأ|متابعة|Continue|Start)$' '^(Play as white|Play as black)$'; do
+# the challenge sheet arrives a few seconds after the bot is picked: keep dumping and tapping until
+# a play/accept button is really on the screen, rather than tapping once at a guessed moment
+for i in $(seq 1 12); do
   dump_ui "$OUT/42b_picker.xml"; texts "$OUT/42b_picker.xml"
-  tap_match "$OUT/42b_picker.xml" "$label" && { sleep 10; break; }
+  tap_match "$OUT/42b_picker.xml" '^(ACCEPT CHALLENGE|ابدأ التحدي|Play|Play game|Play as white|Play as black|ابدأ)$' && { sleep 12; break; }
+  sleep 4
 done
 dump_ui "$OUT/50_botgame.xml"; texts "$OUT/50_botgame.xml"
 adb exec-out screencap -p > "$OUT/50_botgame.png"
