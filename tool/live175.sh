@@ -44,6 +44,14 @@ PY
   [ -n "$coords" ] || { echo "no view for /$2/"; return 1; }
   echo "tap $coords for /$2/"; adb shell input tap $coords
 }
+dismiss_dialog() {
+  dump_ui "$OUT/_dlg.xml"
+  if grep -q "isn't responding\|Not responding" "$OUT/_dlg.xml" 2>/dev/null; then
+    echo "dismissing a system dialog"
+    tap_match "$OUT/_dlg.xml" '^(Wait|انتظار)$' || adb shell input keyevent 4
+    sleep 3
+  fi
+}
 clear_sheets() {
   for i in 1 2 3 4 5 6; do
     dump_ui "$OUT/_sheet.xml"; texts "$OUT/_sheet.xml"
@@ -89,8 +97,11 @@ adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/nul
 adb shell am force-stop "$PKG"; sleep 2
 write_prefs ''
 adb logcat -c
+dismiss_dialog
 adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1; sleep 16
+dismiss_dialog
 clear_sheets
+dismiss_dialog
 adb shell input swipe 3 900 680 900 250; sleep 3
 dump_ui "$OUT/40_drawer.xml"; texts "$OUT/40_drawer.xml"
 tap_match "$OUT/40_drawer.xml" '^(Play chess|شطرنج)$' && { sleep 12; dump_ui "$OUT/41_offline.xml"; texts "$OUT/41_offline.xml"; }
