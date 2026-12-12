@@ -119,8 +119,8 @@ grep -qiE "resign|more options" "$OUT/50_botgame.xml.txt" || fail "the app's own
 
 # one move: e2 then e4, so the engine has a real position with our turn coming back
 tap_match "$OUT/50_botgame.xml" '^e2,' && sleep 1
-tap_match "$OUT/50_botgame.xml" '^e4,' && sleep 10
-adb exec-out screencap -p > "$OUT/51_arrow.png"
+tap_match "$OUT/50_botgame.xml" '^e4,' && sleep 16
+sleep 6; adb exec-out screencap -p > "$OUT/51_arrow.png"
 dump_ui "$OUT/51_arrow.xml"; texts "$OUT/51_arrow.xml"
 adb logcat -d | grep -E "HintArrows|GameEvalBar|EngineFeed" | tail -40 > "$OUT/log_arrows.txt"
 grep -q "arrow layer attached" "$OUT/log_arrows.txt" || fail "the arrow layer never attached on the app's board"
