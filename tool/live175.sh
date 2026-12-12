@@ -75,6 +75,7 @@ write_prefs() {
     <boolean name="migrated_piece_set_cburnett_v1" value="true" />
     <boolean name="pr_show_evaluation_bar" value="true" />
     <boolean name="pr_no_cheating" value="false" />
+    <string name="engine_selected_name">lib_sf13.so</string>
 $1
 </map>
 X
