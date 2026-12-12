@@ -83,7 +83,9 @@ adb shell settings put global window_animation_scale 0 >/dev/null 2>&1
 adb shell settings put global hide_error_dialogs 1 >/dev/null 2>&1
 adb shell pm list packages | grep -E "chrome|browser" > "$OUT/browsers.txt"
 
-adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1; sleep 12
+adb shell am force-stop "$PKG"; sleep 1
+adb shell pm clear "$PKG" > "$OUT/pmclear.log" 2>&1
+adb shell am start -n "$PKG/com.chessimprovement.chessis.MainActivity" >/dev/null 2>&1; sleep 14
 adb shell am force-stop "$PKG"; sleep 2
 write_prefs ''
 adb logcat -c
@@ -96,6 +98,10 @@ grep -q "$PKG" "$OUT/focus_launch.txt" || {
   adb shell dumpsys activity activities | grep -m5 -E "mResumedActivity|topResumedActivity" > "$OUT/activities.txt" 2>/dev/null
 }
 clear_sheets
+# a lingering game or challenge sheet can be up on a fresh launch: close it before the drawer
+adb exec-out screencap -p > "$OUT/59_start.png"
+adb shell input tap 954 807; sleep 2
+adb exec-out screencap -p > "$OUT/59b_after_close.png"
 adb shell input swipe 3 900 680 900 250; sleep 3
 dump_ui "$OUT/60_drawer.xml"; texts "$OUT/60_drawer.xml"
 tap_match "$OUT/60_drawer.xml" '^(Online|الأونلاين)$' || tap_match "$OUT/60_drawer.xml" 'Play online'
