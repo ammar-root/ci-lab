@@ -105,6 +105,8 @@ else
   adb shell input tap $POS >/dev/null 2>&1
 fi
 sleep 6; shot 02_drawer; dump 02_drawer; texts 02_drawer >/dev/null
+adb shell input swipe 240 1900 240 1000 400 >/dev/null 2>&1; sleep 3; shot 02e_drawer; dump 02e_drawer; texts 02e_drawer >/dev/null
+cat "$OUT/02e_drawer_texts.txt" >> "$OUT/02_drawer_texts.txt"
 
 # our four rows in the drawer
 for pat in "السمة" "المحركات" "محرر الأسهم" "لغة التطبيق"; do
@@ -120,6 +122,8 @@ opendrawer() {
     adb shell input tap $P >/dev/null 2>&1
   fi
   sleep 5; shot $1; dump $1; texts $1 >/dev/null
+  adb shell input swipe 240 1900 240 1000 400 >/dev/null 2>&1; sleep 3; dump ${1}_s; texts ${1}_s >/dev/null
+  cat "$OUT/${1}_s_texts.txt" >> "$OUT/${1}_texts.txt"
 }
 
 openrow() {
